@@ -111,6 +111,82 @@ def test_manual_capture_pipeline_round_trip() -> None:
     assert any(event["stage"] == "schedule_created" for event in logs_response.json())
 
 
+def test_publish_schedule_block_requires_google_calendar_connection() -> None:
+    reset_db()
+    client = TestClient(app)
+
+    input_response = client.post(
+        "/inputs/manual",
+        json={
+            "raw_text": "Please prepare the customer recap by Friday afternoon.",
+            "source_label": "Publish Guard",
+            "language": "en-US",
+        },
+    )
+    input_id = input_response.json()["input_id"]
+    draft = client.post(f"/inputs/{input_id}/analyze").json()
+    work_item = client.post(
+        f"/drafts/{draft['draft_id']}/confirm",
+        json={"kind": "task", "title": "Customer recap", "estimated_duration_min": 60},
+    ).json()
+    option = client.post(f"/work-items/{work_item['id']}/schedule-options").json()[0]
+    block = client.post(f"/work-items/{work_item['id']}/schedule", json=option).json()
+
+    publish_response = client.post(f"/schedule-blocks/{block['id']}/publish")
+    assert publish_response.status_code == 400
+    assert publish_response.json()["error"]["code"] == "google_calendar_not_connected"
+
+
+def test_publish_and_unpublish_schedule_block_persist_stub_state() -> None:
+    reset_db()
+    client = TestClient(app)
+
+    connect_response = client.post("/connectors/google-calendar/connect")
+    assert connect_response.status_code == 200
+
+    input_response = client.post(
+        "/inputs/manual",
+        json={
+            "raw_text": "Please block 2 hours tomorrow morning for roadmap cleanup.",
+            "source_label": "Publish Flow",
+            "language": "en-US",
+        },
+    )
+    input_id = input_response.json()["input_id"]
+    draft = client.post(f"/inputs/{input_id}/analyze").json()
+    work_item = client.post(
+        f"/drafts/{draft['draft_id']}/confirm",
+        json={"kind": "task", "title": "Roadmap cleanup", "estimated_duration_min": 120},
+    ).json()
+    option = client.post(f"/work-items/{work_item['id']}/schedule-options").json()[0]
+    block = client.post(f"/work-items/{work_item['id']}/schedule", json=option).json()
+
+    publish_response = client.post(f"/schedule-blocks/{block['id']}/publish")
+    assert publish_response.status_code == 200
+    published = publish_response.json()
+    assert published["payload"]["external_calendar"]["provider"] == "google_calendar"
+    assert published["payload"]["external_calendar"]["status"] == "published"
+    assert published["payload"]["external_calendar"]["mode"] == "local_stub"
+    assert (
+        published["payload"]["external_calendar"]["external_event_id"] == f"gcal-stub-{block['id']}"
+    )
+
+    publish_again = client.post(f"/schedule-blocks/{block['id']}/publish")
+    assert publish_again.status_code == 200
+    assert (
+        publish_again.json()["payload"]["external_calendar"]["external_event_id"]
+        == f"gcal-stub-{block['id']}"
+    )
+
+    unpublish_response = client.post(f"/schedule-blocks/{block['id']}/unpublish")
+    assert unpublish_response.status_code == 200
+    assert unpublish_response.json()["payload"] == {"parent_kind": "task"}
+
+    logs = client.get("/logs").json()
+    assert any(event["stage"] == "calendar_publish_succeeded" for event in logs)
+    assert any(event["stage"] == "calendar_publish_removed" for event in logs)
+
+
 def test_settings_manual_and_preference_chat() -> None:
     reset_db()
     client = TestClient(app)

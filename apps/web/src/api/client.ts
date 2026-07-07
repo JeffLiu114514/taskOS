@@ -220,6 +220,14 @@ export const api = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
+  publishScheduleBlock: (blockId: string) =>
+    request<ScheduleBlock>(`/schedule-blocks/${blockId}/publish`, {
+      method: "POST",
+    }),
+  unpublishScheduleBlock: (blockId: string) =>
+    request<ScheduleBlock>(`/schedule-blocks/${blockId}/unpublish`, {
+      method: "POST",
+    }),
   unschedule: (blockId: string) =>
     request<{ status: string }>(`/schedule-blocks/${blockId}/unschedule`, {
       method: "POST",

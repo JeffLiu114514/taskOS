@@ -289,6 +289,22 @@
     "locked": "Locked",
     "none": "None",
     "unknown": "Unknown",
-    "notFixed": "Not fixed"
+    "notFixed": "Not fixed",
+    "calendarPublish": "Google Calendar",
+    "publishStatus": "Publish Status",
+    "publishStatusPublishedStub": "Published (local stub)",
+    "publishStatusNotPublished": "Not Published",
+    "publishTargetCalendar": "Target Calendar",
+    "publishAccount": "Account",
+    "publishedAt": "Published At",
+    "publishToGoogleCalendar": "Publish to Google Calendar",
+    "unpublishFromGoogleCalendar": "Remove Published State",
+    "openSources": "Open Sources",
+    "publishStubNotice": "This local build records a placeholder published state until the real Google Calendar write path is wired.",
+    "publishReadyNote": "Google Calendar is connected. Publish remains explicit and uses the selected write calendar.",
+    "publishConnectionRequired": "Connect Google Calendar in Control Center before publishing this schedule block.",
+    "publishDialogTitle": "Publish to Google Calendar",
+    "publishDialogBody": "This build will record a local placeholder publish result for the selected schedule block. Real external calendar writes are still pending.",
+    "confirmPublish": "Confirm Publish"
   }
 }

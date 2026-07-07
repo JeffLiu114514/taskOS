@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from datetime import datetime
+
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
@@ -12,6 +14,9 @@ from app.scheduler.greedy import build_schedule_block, schedule_one_task
 from app.settings.service import get_setting_value
 
 router = APIRouter(tags=["schedule"])
+
+GOOGLE_CALENDAR_SOURCE_PREFIX = "sources.google_calendar.primary"
+GOOGLE_CALENDAR_INSTANCE_ID = "google_calendar:primary"
 
 
 def _serialize_schedule_block(row: ScheduleBlockModel) -> ScheduleBlock:
@@ -45,6 +50,21 @@ def _serialize_work_item(row: ConfirmedWorkItemModel) -> ConfirmedWorkItem:
         locked=row.locked,
         payload=row.payload_json,
     )
+
+
+def _payload_dict(value: object) -> dict[str, object]:
+    if isinstance(value, dict):
+        return dict(value)
+    return {}
+
+
+def _google_calendar_publish_state(payload: dict[str, object]) -> dict[str, object] | None:
+    published = payload.get("external_calendar")
+    if not isinstance(published, dict):
+        return None
+    if published.get("provider") != "google_calendar":
+        return None
+    return dict(published)
 
 
 @router.get("/schedule-blocks", response_model=list[ScheduleBlock])
@@ -117,6 +137,101 @@ def schedule_task(
         details={"reason_codes": block.reason_codes},
     )
     return _serialize_schedule_block(model)
+
+
+@router.post("/schedule-blocks/{block_id}/publish", response_model=ScheduleBlock)
+def publish_schedule_block(block_id: str, db: Session = Depends(get_db)) -> ScheduleBlock:
+    row = db.get(ScheduleBlockModel, block_id)
+    if row is None:
+        raise TaskOSError(f"Schedule block not found: {block_id}", 404, "schedule_block_not_found")
+
+    auth_state = str(get_setting_value(db, f"{GOOGLE_CALENDAR_SOURCE_PREFIX}.auth_state"))
+    if auth_state != "stub_connected":
+        raise TaskOSError(
+            "Google Calendar is not connected on this device.",
+            400,
+            "google_calendar_not_connected",
+        )
+
+    payload = _payload_dict(row.payload_json)
+    current_state = _google_calendar_publish_state(payload)
+    if current_state is not None:
+        return _serialize_schedule_block(row)
+
+    account_email = (
+        str(get_setting_value(db, f"{GOOGLE_CALENDAR_SOURCE_PREFIX}.account_email")).strip() or None
+    )
+    calendar_id = (
+        str(
+            get_setting_value(db, f"{GOOGLE_CALENDAR_SOURCE_PREFIX}.default_write_calendar")
+        ).strip()
+        or "primary"
+    )
+    published_at = datetime.utcnow().isoformat()
+    payload["external_calendar"] = {
+        "provider": "google_calendar",
+        "mode": "local_stub",
+        "status": "published",
+        "calendar_id": calendar_id,
+        "account_email": account_email,
+        "external_event_id": f"gcal-stub-{row.id}",
+        "published_at": published_at,
+    }
+    row.payload_json = payload
+    db.commit()
+    db.refresh(row)
+    write_log(
+        db,
+        severity="info",
+        stage="calendar_publish_succeeded",
+        message="Schedule block published to Google Calendar via local stub",
+        related_ids={
+            "schedule_block_id": row.id,
+            "work_item_id": row.work_item_id,
+            "connector_instance_id": GOOGLE_CALENDAR_INSTANCE_ID,
+        },
+        details={
+            "connector_id": "google_calendar",
+            "calendar_id": calendar_id,
+            "account_email": account_email,
+            "external_event_id": f"gcal-stub-{row.id}",
+        },
+    )
+    return _serialize_schedule_block(row)
+
+
+@router.post("/schedule-blocks/{block_id}/unpublish", response_model=ScheduleBlock)
+def unpublish_schedule_block(block_id: str, db: Session = Depends(get_db)) -> ScheduleBlock:
+    row = db.get(ScheduleBlockModel, block_id)
+    if row is None:
+        raise TaskOSError(f"Schedule block not found: {block_id}", 404, "schedule_block_not_found")
+
+    payload = _payload_dict(row.payload_json)
+    current_state = _google_calendar_publish_state(payload)
+    if current_state is None:
+        return _serialize_schedule_block(row)
+
+    external_event_id = str(current_state.get("external_event_id") or "")
+    payload.pop("external_calendar", None)
+    row.payload_json = payload
+    db.commit()
+    db.refresh(row)
+    write_log(
+        db,
+        severity="info",
+        stage="calendar_publish_removed",
+        message="Published Google Calendar placeholder removed from schedule block",
+        related_ids={
+            "schedule_block_id": row.id,
+            "work_item_id": row.work_item_id,
+            "connector_instance_id": GOOGLE_CALENDAR_INSTANCE_ID,
+        },
+        details={
+            "connector_id": "google_calendar",
+            "external_event_id": external_event_id,
+        },
+    )
+    return _serialize_schedule_block(row)
 
 
 @router.post("/schedule-blocks/{block_id}/unschedule")

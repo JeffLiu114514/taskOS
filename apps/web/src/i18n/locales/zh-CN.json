@@ -289,6 +289,22 @@
     "locked": "已锁定",
     "none": "无",
     "unknown": "未知",
-    "notFixed": "未固定"
+    "notFixed": "未固定",
+    "calendarPublish": "Google Calendar",
+    "publishStatus": "发布状态",
+    "publishStatusPublishedStub": "已发布（本地占位）",
+    "publishStatusNotPublished": "未发布",
+    "publishTargetCalendar": "目标日历",
+    "publishAccount": "账号",
+    "publishedAt": "发布时间",
+    "publishToGoogleCalendar": "发布到 Google Calendar",
+    "unpublishFromGoogleCalendar": "移除已发布状态",
+    "openSources": "打开来源设置",
+    "publishStubNotice": "当前本地构建只记录一个占位发布状态，真实的 Google Calendar 写入链路仍在接入中。",
+    "publishReadyNote": "Google Calendar 已连接。发布仍需要显式操作，并会使用当前选定的写入日历。",
+    "publishConnectionRequired": "发布这个日程块前，请先在 Control Center 连接 Google Calendar。",
+    "publishDialogTitle": "发布到 Google Calendar",
+    "publishDialogBody": "当前构建会为这个日程块记录一个本地占位发布结果，真实的外部日历写入仍未完成。",
+    "confirmPublish": "确认发布"
   }
 }

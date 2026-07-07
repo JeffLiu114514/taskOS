@@ -216,6 +216,7 @@ test("work item drawer shows source snapshot and schedule block can open parent 
 });
 
 
+
 test("inbox can open a captured input directly by query param", async ({ page, request }) => {
   await request.patch(`${API_BASE}/settings/language.ui_language`, {
     data: { value_json: "zh-CN" },
