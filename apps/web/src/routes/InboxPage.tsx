@@ -164,7 +164,12 @@ export function InboxPage() {
           {draftsQuery.isPending ? <p className="muted-text">{t("inbox.loading")}</p> : null}
           {!draftsQuery.isPending && hasDrafts
             ? draftsQuery.data!.map((draft) => (
-                <button key={draft.draft_id} type="button" className="panel small-card" onClick={() => selectDraft(draft)}>
+                <button
+                  key={draft.draft_id}
+                  type="button"
+                  className={`panel small-card${selectedDraft?.draft_id === draft.draft_id ? " selected-card" : ""}`}
+                  onClick={() => selectDraft(draft)}
+                >
                   <strong>{String(draft.title.value)}</strong>
                   <span>{draft.candidate_kind}</span>
                 </button>

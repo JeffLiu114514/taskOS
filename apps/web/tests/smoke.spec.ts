@@ -142,6 +142,45 @@ test("control center connector instances expose enable and sync status", async (
   }
 });
 
+test("work item drawer shows source snapshot and schedule block can open parent task", async ({ page, request }) => {
+  await request.patch(`${API_BASE}/settings/language.ui_language`, {
+    data: { value_json: "zh-CN" },
+  });
+
+  const inputResponse = await request.post(`${API_BASE}/inputs/manual`, {
+    data: {
+      raw_text: "Please finalize the quarterly budget before Friday noon.",
+      source_label: "Playwright Drawer",
+      language: "en-US",
+    },
+  });
+  const input = await inputResponse.json();
+  const draftResponse = await request.post(`${API_BASE}/inputs/${input.input_id}/analyze`);
+  const draft = await draftResponse.json();
+  const confirmResponse = await request.post(`${API_BASE}/drafts/${draft.draft_id}/confirm`, {
+    data: { kind: "task", title: "Quarterly budget", estimated_duration_min: 60 },
+  });
+  const workItem = await confirmResponse.json();
+  const optionsResponse = await request.post(`${API_BASE}/work-items/${workItem.id}/schedule-options`);
+  const options = await optionsResponse.json();
+  await request.post(`${API_BASE}/work-items/${workItem.id}/schedule`, {
+    data: options[0],
+  });
+
+  await page.goto(`/calendar?workItemId=${workItem.id}`);
+  const drawer = page.locator(".drawer-detail");
+  await expect(drawer).toContainText("原始文本");
+  await expect(drawer).toContainText("Please finalize the quarterly budget before Friday noon.");
+  await expect(drawer).toContainText("约束");
+
+  await page.goto("/calendar");
+  await page.locator(".block-schedule").filter({ hasText: "Quarterly budget" }).first().click();
+  await expect(drawer).toContainText("原因代码");
+  await drawer.getByRole("button", { name: "打开父任务" }).click();
+  await expect(drawer).toContainText("安排日程");
+});
+
+
 test("inbox can open a captured input directly by query param", async ({ page, request }) => {
   await request.patch(`${API_BASE}/settings/language.ui_language`, {
     data: { value_json: "zh-CN" },
