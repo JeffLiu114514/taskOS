@@ -100,17 +100,17 @@ export function ControlCenterPage() {
                           <strong>{manifest.display_name}</strong>
                           <span className={`status-pill status-${statusValue}`}>{formatStatus(statusValue, t)}</span>
                         </div>
-                        <span className="muted-text">{manifest.category}</span>
+                        <span className="muted-text">{formatConnectorCategory(manifest.category, t)}</span>
                       </div>
                     </div>
                     <div className="source-meta">
                       <div>
                         <span className="muted-text">{t("controlCenter.capture")}</span>
-                        <strong>{manifest.capture_modes.join(", ")}</strong>
+                        <strong>{manifest.capture_modes.map((mode) => formatCaptureMode(mode, t)).join(", ")}</strong>
                       </div>
                       <div>
                         <span className="muted-text">{t("controlCenter.outputs")}</span>
-                        <strong>{manifest.outputs.join(", ")}</strong>
+                        <strong>{manifest.outputs.map((output) => formatOutputKind(output, t)).join(", ")}</strong>
                       </div>
                     </div>
                     {instances.map((instance) => (
@@ -197,11 +197,11 @@ export function ControlCenterPage() {
             <div className="source-header">
               <div className="compact-stack">
                 <strong>{t("controlCenter.currentPreset")}</strong>
-                <span className="muted-text">{modelPreset}</span>
+                <span className="muted-text">{formatPresetLabel(modelPreset, t)}</span>
               </div>
               <div className="compact-stack models-header-meta">
                 <strong>{t("controlCenter.currentBackend")}</strong>
-                <span className="muted-text">{providerBackend}</span>
+                <span className="muted-text">{formatBackendLabel(providerBackend, t)}</span>
               </div>
             </div>
             <div className="setting-row">
@@ -372,4 +372,50 @@ function formatStageLabel(stage: string, t: (key: string) => string) {
   if (stage === "work_item_extraction") return t("controlCenter.stageWorkItemExtraction");
   if (stage === "rule_compiler") return t("controlCenter.stageRuleCompiler");
   return t("controlCenter.stageScheduleExplanation");
+}
+
+
+function formatConnectorCategory(
+  category: string,
+  t: (key: string) => string,
+) {
+  if (category === "mail") return t("controlCenter.categoryMail");
+  if (category === "calendar") return t("controlCenter.categoryCalendar");
+  return t("controlCenter.categoryCapture");
+}
+
+function formatCaptureMode(
+  mode: string,
+  t: (key: string) => string,
+) {
+  if (mode === "polling") return t("controlCenter.modePolling");
+  return t("controlCenter.modeManual");
+}
+
+function formatOutputKind(
+  output: string,
+  t: (key: string) => string,
+) {
+  if (output === "canonical_input") return t("controlCenter.outputCanonicalInput");
+  if (output === "work_item_draft") return t("controlCenter.outputWorkItemDraft");
+  if (output === "confirmed_work_item") return t("controlCenter.outputConfirmedWorkItem");
+  return t("controlCenter.outputScheduleBlock");
+}
+
+function formatPresetLabel(
+  preset: string,
+  t: (key: string) => string,
+) {
+  if (preset === "balanced") return t("settings.options.balanced");
+  if (preset === "quality_first") return t("settings.options.qualityFirst");
+  if (preset === "manual") return t("settings.options.manual");
+  return t("settings.options.localCheap");
+}
+
+function formatBackendLabel(
+  backend: string,
+  t: (key: string) => string,
+) {
+  if (backend === "ollama") return t("settings.options.backendOllama");
+  return t("settings.options.backendMock");
 }

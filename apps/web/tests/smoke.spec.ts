@@ -37,6 +37,7 @@ test("settings tooltip and locale persistence work", async ({ page, request }) =
     await expect(page.locator(".tooltip-card")).toContainText(
       "手动捕获或已连接来源进入系统后，是否自动调用分析流程生成 WorkItemDraft。",
     );
+    await expect(page.getByText("Agent 输出语言")).toBeVisible();
     await expect(page.getByText("Vault 路径")).toBeVisible();
 
     await page.locator(".drawer select").first().selectOption("en-US");
@@ -66,12 +67,13 @@ test("control center connector instances expose enable and sync status", async (
     await page.goto("/control-center");
     const gmailCard = page.locator(".source-card").filter({ hasText: "Gmail" }).first();
     await expect(gmailCard).toContainText("捕获方式");
-    await expect(gmailCard).toContainText("polling");
+    await expect(gmailCard).toContainText("轮询拉取");
     const enabledToggle = gmailCard.getByRole("checkbox");
     await enabledToggle.click();
     await expect(enabledToggle).toBeChecked();
     await gmailCard.getByRole("button", { name: "立即同步" }).click();
     await expect(gmailCard).toContainText("OAuth connection not configured yet.");
+    await expect(gmailCard).toContainText("邮件");
     await expect(gmailCard).toContainText("错误");
   } finally {
     await request.patch(`${API_BASE}/connectors/instances/gmail:personal`, {

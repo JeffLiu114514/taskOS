@@ -45,7 +45,7 @@ export function AppShell() {
           </button>
         </div>
         <div className="manual-hint">
-          <strong>Manual</strong>
+          <strong>{t("app.manualLabel")}</strong>
           <span className="muted-text">{manualStatus}</span>
         </div>
       </aside>

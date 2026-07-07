@@ -166,10 +166,10 @@ button {
   min-width: 140px;
 }
 
-.field input,
+.field input:not([type="checkbox"]):not([type="radio"]),
 .field textarea,
 .field select,
-.setting-row input,
+.setting-row input:not([type="checkbox"]):not([type="radio"]),
 .setting-row textarea,
 .setting-row select {
   width: 100%;
@@ -538,5 +538,70 @@ pre {
     grid-template-columns: 1fr;
     align-items: stretch;
     text-align: left;
+  }
+}
+
+
+.drawer-subtitle {
+  margin: 4px 0 0;
+  color: #64748b;
+}
+
+.settings-section {
+  padding-top: 12px;
+  border-top: 1px solid #eef2f7;
+}
+
+.setting-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.setting-key {
+  color: #94a3b8;
+  font-size: 12px;
+  word-break: break-word;
+}
+
+.setting-action-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.setting-action-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.setting-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.toggle-row input[type="checkbox"],
+.setting-toggle input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  flex: none;
+  accent-color: #2563eb;
+}
+
+.manual-hint {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+@media (max-width: 1200px) {
+  .setting-action-row {
+    flex-direction: column;
+    align-items: stretch;
   }
 }
