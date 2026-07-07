@@ -290,6 +290,19 @@
     "caveats": "Caveats",
     "relatedEntries": "Related entries"
   },
+  "reasonCodes": {
+    "labels": {
+      "before_deadline": "Before deadline",
+      "within_working_hours": "Within working hours",
+      "no_conflict": "No conflicts",
+      "uses_default_duration": "Uses the default duration",
+      "deadline_detected": "Deadline detected",
+      "default_priority": "Default priority",
+      "model_extracted": "Model-extracted priority",
+      "gmail_follow_up": "Gmail follow-up",
+      "calendar_import": "Imported from calendar"
+    }
+  },
   "workItem": {
     "typeTask": "Task",
     "typeEvent": "Event",
@@ -330,7 +343,7 @@
     "sourceInputIds": "Source input IDs",
     "confirmedAt": "Confirmed at",
     "createdAt": "Created at",
-    "reasonCodes": "Reason codes",
+    "scheduleReasons": "Scheduling reasons",
     "openParentTask": "Open Parent Task",
     "unschedule": "Unschedule",
     "parentTask": "Parent task",

@@ -1,4 +1,5 @@
 import { useI18n } from "../../i18n";
+import { formatReasonCodeLabel } from "../../i18n/reasonCodes";
 
 export function ConstraintPanel({
   payload,
@@ -52,7 +53,11 @@ export function ConstraintPanel({
           <ConstraintList title={t("workItem.softConstraints")} items={softConstraints} />
           <ConstraintList title={t("workItem.dependencies")} items={dependencies} />
           <ConstraintList title={t("workItem.preferredWindows")} items={preferredWindows} />
-          <ConstraintList title={t("workItem.priorityReasons")} items={priorityReasons} />
+          <ConstraintList
+            title={t("workItem.priorityReasons")}
+            items={priorityReasons}
+            formatItem={(item) => formatReasonCodeLabel(t, item)}
+          />
         </>
       ) : (
         <p className="muted-text">{t("workItem.noConstraints")}</p>
@@ -61,7 +66,15 @@ export function ConstraintPanel({
   );
 }
 
-function ConstraintList({ title, items }: { title: string; items: string[] }) {
+function ConstraintList({
+  title,
+  items,
+  formatItem,
+}: {
+  title: string;
+  items: string[];
+  formatItem?: (item: string) => string;
+}) {
   const { t } = useI18n();
   return (
     <div className="compact-stack">
@@ -70,7 +83,7 @@ function ConstraintList({ title, items }: { title: string; items: string[] }) {
         <div className="inline-tags">
           {items.map((item) => (
             <span key={`${title}:${item}`} className="badge badge-muted">
-              {item}
+              {formatItem ? formatItem(item) : item}
             </span>
           ))}
         </div>

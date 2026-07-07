@@ -6,6 +6,7 @@ import App from "./App";
 import { I18nProvider } from "./i18n";
 import enUS from "./i18n/locales/en-US.json";
 import zhCN from "./i18n/locales/zh-CN.json";
+import { formatReasonCodeLabel } from "./i18n/reasonCodes";
 
 describe("App", () => {
   it("renders the shell navigation", async () => {
@@ -51,5 +52,25 @@ describe("App", () => {
     expect(zhCN.controlCenter.localStubConnectedNote).not.toContain("真实 OAuth 仍未接入");
     expect(zhCN.workItem.publishDialogBody).toContain("不会创建真实的 Google Calendar 事件");
     expect(zhCN.workItem.publishDialogBody).not.toContain("真实的外部日历写入仍未完成");
+  });
+
+  it("formats reason codes into user-facing labels", () => {
+    const resolve = (dict: Record<string, unknown>, key: string) =>
+      key.split(".").reduce<unknown>((current, segment) => {
+        if (current && typeof current === "object") {
+          return (current as Record<string, unknown>)[segment];
+        }
+        return undefined;
+      }, dict);
+
+    expect(
+      formatReasonCodeLabel((key) => String(resolve(enUS as Record<string, unknown>, key) ?? key), "within_working_hours"),
+    ).toBe("Within working hours");
+    expect(
+      formatReasonCodeLabel((key) => String(resolve(zhCN as Record<string, unknown>, key) ?? key), "no_conflict"),
+    ).toBe("与现有日程不冲突");
+    expect(
+      formatReasonCodeLabel((key) => String(resolve(enUS as Record<string, unknown>, key) ?? key), "custom_reason_code"),
+    ).toBe("Custom Reason Code");
   });
 });

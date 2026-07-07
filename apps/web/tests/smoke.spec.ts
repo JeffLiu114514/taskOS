@@ -37,6 +37,9 @@ test("manual capture reaches inbox and confirms into calendar", async ({ page })
   await expect(draftButton).toBeVisible();
   await draftButton.click();
   await page.getByRole("button", { name: "确认并安排" }).click();
+  const scheduleOverlay = page.locator(".overlay-card").filter({ hasText: "安排日程" }).first();
+  await expect(scheduleOverlay).toContainText("安排在工作时间内");
+  await expect(scheduleOverlay).not.toContainText("within_working_hours");
   await page.locator(".action-panel").first().click();
 
   await page.goto("/calendar");
@@ -557,7 +560,9 @@ test("work item drawer shows source snapshot and schedule block can open parent 
 
   await page.goto("/calendar");
   await page.locator(".block-schedule").filter({ hasText: "Quarterly budget" }).first().click();
-  await expect(drawer).toContainText("原因代码");
+  await expect(drawer).toContainText("安排原因");
+  await expect(drawer).toContainText("安排在工作时间内");
+  await expect(drawer).not.toContainText("within_working_hours");
   await drawer.getByRole("button", { name: "打开父任务" }).click();
   await expect(drawer).toContainText("安排日程");
 });

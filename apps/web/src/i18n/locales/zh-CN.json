@@ -290,6 +290,19 @@
     "caveats": "注意事项",
     "relatedEntries": "相关条目"
   },
+  "reasonCodes": {
+    "labels": {
+      "before_deadline": "在截止时间前",
+      "within_working_hours": "安排在工作时间内",
+      "no_conflict": "与现有日程不冲突",
+      "uses_default_duration": "使用默认时长",
+      "deadline_detected": "已识别截止时间",
+      "default_priority": "默认优先级",
+      "model_extracted": "模型提取优先级",
+      "gmail_follow_up": "Gmail 跟进事项",
+      "calendar_import": "来自日历导入"
+    }
+  },
   "workItem": {
     "typeTask": "任务",
     "typeEvent": "事件",
@@ -330,7 +343,7 @@
     "sourceInputIds": "来源输入 ID",
     "confirmedAt": "确认时间",
     "createdAt": "创建时间",
-    "reasonCodes": "原因代码",
+    "scheduleReasons": "安排原因",
     "openParentTask": "打开父任务",
     "unschedule": "取消安排",
     "parentTask": "父任务",

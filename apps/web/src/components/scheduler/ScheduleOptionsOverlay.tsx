@@ -3,6 +3,7 @@ import type { ScheduleOption } from "../../api/client";
 import { api } from "../../api/client";
 import { useI18n } from "../../i18n";
 import { formatDateTimeForLocale, formatTimeForLocale } from "../../i18n/format";
+import { formatReasonCodeLabel } from "../../i18n/reasonCodes";
 
 export function ScheduleOptionsOverlay({
   workItemId,
@@ -47,7 +48,7 @@ export function ScheduleOptionsOverlay({
               <strong>
                 {formatDateTimeForLocale(locale, option.start_at)} - {formatTimeForLocale(locale, option.end_at)}
               </strong>
-              <span>{option.reason_codes.join(", ")}</span>
+              <span>{option.reason_codes.map((code) => formatReasonCodeLabel(t, code)).join(" · ")}</span>
             </button>
           ))}
         </div>

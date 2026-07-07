@@ -5,6 +5,7 @@ import type { ConfirmedWorkItem, ScheduleBlock } from "@taskos/shared-schemas";
 import { api, type ScheduleOption } from "../../api/client";
 import { useI18n } from "../../i18n";
 import { formatDateTimeForLocale, formatTimeForLocale } from "../../i18n/format";
+import { formatReasonCodeLabel } from "../../i18n/reasonCodes";
 import { ScheduleOptionsOverlay } from "../scheduler/ScheduleOptionsOverlay";
 import { ConstraintPanel } from "./ConstraintPanel";
 import { SourcePanel } from "./SourcePanel";
@@ -266,12 +267,12 @@ export function WorkItemDrawer({
             <section className="drawer-section stack">
               <h4>{t("workItem.plan")}</h4>
               <div className="compact-stack">
-                <strong>{t("workItem.reasonCodes")}</strong>
+                <strong>{t("workItem.scheduleReasons")}</strong>
                 {currentBlock.reason_codes.length ? (
                   <div className="inline-tags">
                     {currentBlock.reason_codes.map((code) => (
                       <span key={`${currentBlock.id}:${code}`} className="badge badge-muted">
-                        {code}
+                        {formatReasonCodeLabel(t, code)}
                       </span>
                     ))}
                   </div>
