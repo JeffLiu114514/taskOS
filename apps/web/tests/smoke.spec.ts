@@ -291,6 +291,9 @@ test("control center source detail panel manages placeholder gmail connection", 
 });
 
 test("control center gmail oauth panel starts localhost auth session", async ({ page, request }) => {
+  await request.patch(`${API_BASE}/settings/language.ui_language`, {
+    data: { value_json: "zh-CN" },
+  });
   await request.post(`${API_BASE}/connectors/gmail/disconnect`);
   await request.patch(`${API_BASE}/settings/sources.gmail.personal.oauth_client_id`, {
     data: { value_json: "" },
@@ -305,7 +308,7 @@ test("control center gmail oauth panel starts localhost auth session", async ({ 
     await expect(detail).toContainText("真实 Gmail OAuth");
 
     const oauthPanel = detail.locator(".gmail-oauth-card");
-    await oauthPanel.getByRole("textbox", { name: "OAuth Client ID" }).fill("gmail-client-id");
+    await oauthPanel.getByRole("textbox", { name: "OAuth 客户端 ID" }).fill("gmail-client-id");
     await oauthPanel.getByRole("button", { name: "开始 OAuth" }).click();
 
     await expect(oauthPanel).toContainText("等待浏览器登录");
@@ -327,6 +330,9 @@ test("control center gmail oauth panel starts localhost auth session", async ({ 
 });
 
 test("control center google calendar oauth panel starts localhost auth session", async ({ page, request }) => {
+  await request.patch(`${API_BASE}/settings/language.ui_language`, {
+    data: { value_json: "zh-CN" },
+  });
   await request.post(`${API_BASE}/connectors/google-calendar/disconnect`);
   await request.patch(`${API_BASE}/settings/sources.google_calendar.primary.oauth_client_id`, {
     data: { value_json: "" },
@@ -341,7 +347,7 @@ test("control center google calendar oauth panel starts localhost auth session",
     await expect(detail).toContainText("真实 Google Calendar OAuth");
 
     const oauthPanel = detail.locator(".google-calendar-oauth-card");
-    await oauthPanel.getByRole("textbox", { name: "OAuth Client ID" }).fill("gcal-client-id");
+    await oauthPanel.getByRole("textbox", { name: "OAuth 客户端 ID" }).fill("gcal-client-id");
     await oauthPanel.getByRole("button", { name: "开始 OAuth" }).click();
 
     await expect(oauthPanel).toContainText("等待浏览器登录");

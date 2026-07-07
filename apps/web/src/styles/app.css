@@ -854,6 +854,19 @@ pre {
   gap: 12px;
 }
 
+.source-detail-row {
+  grid-template-columns: minmax(240px, 360px) minmax(320px, 420px);
+  justify-content: space-between;
+}
+
+.source-detail-row .setting-action-row {
+  flex-wrap: nowrap;
+}
+
+.source-detail-row .setting-action-row .text-button {
+  white-space: nowrap;
+}
+
 .gmail-oauth-card {
   display: flex;
   flex-direction: column;
@@ -1009,6 +1022,14 @@ pre {
 }
 
 @media (max-width: 1200px) {
+  .source-detail-row {
+    grid-template-columns: 1fr;
+  }
+
+  .source-detail-row .setting-action-row {
+    flex-wrap: wrap;
+  }
+
   .gmail-oauth-grid,
   .gmail-oauth-meta {
     grid-template-columns: 1fr;
