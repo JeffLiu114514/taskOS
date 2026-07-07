@@ -1,0 +1,49 @@
+{
+  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+  "productName": "TaskOS",
+  "version": "0.1.0",
+  "identifier": "com.jeffliu114514.taskos",
+  "build": {
+    "frontendDist": "../../web/dist",
+    "devUrl": "http://127.0.0.1:5173",
+    "beforeDevCommand": "pnpm --filter @taskos/web dev --host 127.0.0.1 --port 5173",
+    "beforeBuildCommand": "pnpm --filter @taskos/web build"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "TaskOS",
+        "label": "main",
+        "width": 1440,
+        "height": 960,
+        "minWidth": 1200,
+        "minHeight": 760,
+        "resizable": true,
+        "fullscreen": false
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "resources": [
+      "../../../docs/help-tooltips.json",
+      "../../../docs/manual-book",
+      "../../../services/core/.venv",
+      "../../../services/core/app"
+    ],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "android": {
+      "debugApplicationIdSuffix": ".debug"
+    }
+  }
+}

@@ -21,3 +21,4 @@ services/core/.taskos/
 *.sqlite3
 
 *.tsbuildinfo
+target/

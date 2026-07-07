@@ -1,8 +1,14 @@
 dev-web:
 	pnpm --filter @taskos/web dev
 
+dev-desktop:
+	pnpm --filter @taskos/desktop dev
+
 build-web:
 	pnpm --filter @taskos/web build
+
+build-desktop:
+	pnpm --filter @taskos/desktop build
 
 typecheck-web:
 	pnpm --filter @taskos/web typecheck

@@ -1,5 +1,5 @@
 import { NavLink, Outlet } from "react-router-dom";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ManualCaptureModal } from "./capture/ManualCaptureModal";
 import { ManualBookDrawer } from "./manual/ManualBookDrawer";
@@ -15,6 +15,25 @@ export function AppShell() {
   const [logsOpen, setLogsOpen] = useState(false);
   const [manualOpen, setManualOpen] = useState(false);
   const manualQuery = useQuery({ queryKey: ["manual"], queryFn: api.getManualIndex });
+
+  useEffect(() => {
+    const captureHandler = () => setCaptureOpen(true);
+    const settingsHandler = () => setSettingsOpen(true);
+    const logsHandler = () => setLogsOpen(true);
+    const manualHandler = () => setManualOpen(true);
+
+    window.addEventListener("taskos:open-capture", captureHandler);
+    window.addEventListener("taskos:open-settings", settingsHandler);
+    window.addEventListener("taskos:open-logs", logsHandler);
+    window.addEventListener("taskos:open-manual", manualHandler);
+
+    return () => {
+      window.removeEventListener("taskos:open-capture", captureHandler);
+      window.removeEventListener("taskos:open-settings", settingsHandler);
+      window.removeEventListener("taskos:open-logs", logsHandler);
+      window.removeEventListener("taskos:open-manual", manualHandler);
+    };
+  }, []);
 
   const manualStatus = manualQuery.isPending
     ? t("app.manualLoading")
