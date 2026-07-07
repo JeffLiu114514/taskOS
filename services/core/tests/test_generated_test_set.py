@@ -84,6 +84,10 @@ def test_generated_minimal_suite(case: dict, monkeypatch: pytest.MonkeyPatch) ->
 
 
 def run_manual_work_item_case(client: TestClient, case: dict) -> None:
+    for key, value in case.get("preconditions", {}).get("settings", {}).items():
+        patch_response = client.patch(f"/settings/{key}", json={"value_json": value})
+        assert patch_response.status_code == 200
+
     input_payload = case["input"]
     input_response = client.post("/inputs/manual", json=input_payload)
     assert input_response.status_code == 200
@@ -139,6 +143,14 @@ def run_manual_work_item_case(client: TestClient, case: dict) -> None:
                 error_response.json()["error"]["code"]
                 == case["expected"]["schedule_error"]["error_code"]
             )
+            if "message_contains" in case["expected"]["schedule_error"]:
+                assert (
+                    case["expected"]["schedule_error"]["message_contains"]
+                    in error_response.json()["error"]["message"]
+                )
+            if "work_item" in case["expected"]:
+                refreshed = client.get(f"/work-items/{work_item['id']}").json()
+                assert refreshed["status"] == case["expected"]["work_item"]["status"]
         elif action["type"] == "ignore":
             assert draft is not None
             ignore_response = client.post(f"/drafts/{draft['draft_id']}/ignore")

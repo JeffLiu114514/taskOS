@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { CanonicalInput, WorkItemDraft } from "@taskos/shared-schemas";
 import { useSearchParams } from "react-router-dom";
-import { api, type ScheduleOption } from "../api/client";
+import { getApiErrorMessage } from "../api/errors";
+import { APIError, api, type ScheduleOption } from "../api/client";
 import { DraftEditor } from "../components/inbox/DraftEditor";
 import { DraftList } from "../components/inbox/DraftList";
 import { EvidencePanel } from "../components/inbox/EvidencePanel";
@@ -38,7 +39,9 @@ export function InboxPage() {
   const [scheduleOverlay, setScheduleOverlay] = useState<{
     workItemId: string;
     options: ScheduleOption[];
+    errorMessage?: string;
   } | null>(null);
+  const [editorErrorMessage, setEditorErrorMessage] = useState("");
 
   const selectedDraft = selectedReview?.kind === "draft" ? selectedReview.draft : null;
   const selectedInput = selectedReview?.kind === "input" ? selectedReview.input : null;
@@ -96,7 +99,10 @@ export function InboxPage() {
         estimated_duration_min: duration,
         priority_score: priority,
       }),
-    onSuccess: (draft) => hydrate(draft),
+    onSuccess: (draft) => {
+      setEditorErrorMessage("");
+      hydrate(draft);
+    },
   });
 
   const confirmMutation = useMutation({
@@ -111,6 +117,7 @@ export function InboxPage() {
         priority_score: priority,
       }),
     onSuccess: async () => {
+      setEditorErrorMessage("");
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["drafts"] }),
         queryClient.invalidateQueries({ queryKey: ["work-items"] }),
@@ -134,10 +141,22 @@ export function InboxPage() {
         estimated_duration_min: duration,
         priority_score: priority,
       });
-      const options = await api.getScheduleOptions(workItem.id);
-      return { workItem, options };
+      try {
+        const options = await api.getScheduleOptions(workItem.id);
+        return { workItem, options, scheduleErrorMessage: "" };
+      } catch (error) {
+        if (error instanceof APIError && error.code?.startsWith("schedule_")) {
+          return {
+            workItem,
+            options: [],
+            scheduleErrorMessage: getApiErrorMessage(error, t),
+          };
+        }
+        throw error;
+      }
     },
-    onSuccess: async ({ workItem, options }) => {
+    onSuccess: async ({ workItem, options, scheduleErrorMessage }) => {
+      setEditorErrorMessage("");
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["drafts"] }),
         queryClient.invalidateQueries({ queryKey: ["work-items"] }),
@@ -145,13 +164,19 @@ export function InboxPage() {
       ]);
       clearFocusParams();
       setSelectedReview(null);
-      setScheduleOverlay({ workItemId: workItem.id, options });
+      setScheduleOverlay({
+        workItemId: workItem.id,
+        options,
+        errorMessage: scheduleErrorMessage || undefined,
+      });
     },
+    onError: (error) => setEditorErrorMessage(getApiErrorMessage(error, t)),
   });
 
   const ignoreMutation = useMutation({
     mutationFn: () => api.ignoreDraft(selectedDraft!.draft_id),
     onSuccess: async () => {
+      setEditorErrorMessage("");
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["drafts"] }),
         queryClient.invalidateQueries({ queryKey: ["logs"] }),
@@ -164,6 +189,7 @@ export function InboxPage() {
   const analyzeInputMutation = useMutation({
     mutationFn: (inputId: string) => api.analyzeInput(inputId),
     onSuccess: async (draft) => {
+      setEditorErrorMessage("");
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["drafts"] }),
         queryClient.invalidateQueries({ queryKey: ["logs"] }),
@@ -193,6 +219,7 @@ export function InboxPage() {
               endAt={endAt}
               duration={duration}
               priority={priority}
+              errorMessage={editorErrorMessage}
               onTitleChange={setTitle}
               onKindChange={setKind}
               onDeadlineChange={setDeadlineAt}
@@ -260,6 +287,7 @@ export function InboxPage() {
         <ScheduleOptionsOverlay
           workItemId={scheduleOverlay.workItemId}
           options={scheduleOverlay.options}
+          errorMessage={scheduleOverlay.errorMessage}
           onClose={() => setScheduleOverlay(null)}
         />
       ) : null}
@@ -282,10 +310,12 @@ export function InboxPage() {
   }
 
   function showInput(input: CanonicalInput) {
+    setEditorErrorMessage("");
     setSelectedReview({ kind: "input", input });
   }
 
   function hydrate(draft: WorkItemDraft) {
+    setEditorErrorMessage("");
     setSelectedReview({ kind: "draft", draft });
     setTitle(String(draft.title.value));
     setKind(draft.candidate_kind);

@@ -8,10 +8,12 @@ import { formatReasonCodeLabel } from "../../i18n/reasonCodes";
 export function ScheduleOptionsOverlay({
   workItemId,
   options,
+  errorMessage,
   onClose,
 }: {
   workItemId: string;
   options: ScheduleOption[];
+  errorMessage?: string;
   onClose: () => void;
 }) {
   const { locale, t } = useI18n();
@@ -38,19 +40,24 @@ export function ScheduleOptionsOverlay({
           </button>
         </div>
         <div className="stack">
-          {options.map((option) => (
-            <button
-              type="button"
-              className="panel action-panel"
-              key={option.option_id}
-              onClick={() => mutation.mutate(option)}
-            >
-              <strong>
-                {formatDateTimeForLocale(locale, option.start_at)} - {formatTimeForLocale(locale, option.end_at)}
-              </strong>
-              <span>{option.reason_codes.map((code) => formatReasonCodeLabel(t, code)).join(" · ")}</span>
-            </button>
-          ))}
+          {errorMessage ? <p className="error-text">{errorMessage}</p> : null}
+          {options.length ? (
+            options.map((option) => (
+              <button
+                type="button"
+                className="panel action-panel"
+                key={option.option_id}
+                onClick={() => mutation.mutate(option)}
+              >
+                <strong>
+                  {formatDateTimeForLocale(locale, option.start_at)} - {formatTimeForLocale(locale, option.end_at)}
+                </strong>
+                <span>{option.reason_codes.map((code) => formatReasonCodeLabel(t, code)).join(" · ")}</span>
+              </button>
+            ))
+          ) : errorMessage ? null : (
+            <p className="muted-text">{t("errors.noScheduleOptionsReturned")}</p>
+          )}
         </div>
       </div>
     </div>

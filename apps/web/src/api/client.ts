@@ -9,6 +9,18 @@ import type {
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? "http://127.0.0.1:8000";
 
+export class APIError extends Error {
+  code?: string;
+  status: number;
+
+  constructor(message: string, status: number, code?: string) {
+    super(message);
+    this.name = "APIError";
+    this.status = status;
+    this.code = code;
+  }
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${API_BASE}${path}`, {
     headers: {
@@ -19,7 +31,11 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   });
   if (!response.ok) {
     const data = await response.json().catch(() => null);
-    throw new Error(data?.error?.message ?? `Request failed: ${response.status}`);
+    throw new APIError(
+      data?.error?.message ?? `Request failed: ${response.status}`,
+      response.status,
+      data?.error?.code,
+    );
   }
   return response.json() as Promise<T>;
 }

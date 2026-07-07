@@ -11,7 +11,7 @@ from app.db.models import ConfirmedWorkItemModel, ScheduleBlockModel
 from app.db.session import get_db
 from app.domain.schemas import ConfirmedWorkItem, ScheduleBlock, ScheduleOption, ScheduleRequest
 from app.logs.service import write_log
-from app.scheduler.greedy import build_schedule_block, schedule_one_task
+from app.scheduler.greedy import build_schedule_block, explain_schedule_unavailable, schedule_one_task
 from app.settings.service import get_setting_value
 
 router = APIRouter(tags=["schedule"])
@@ -81,6 +81,7 @@ def get_schedule_options(work_item_id: str, db: Session = Depends(get_db)) -> li
         raise TaskOSError(f"Work item not found: {work_item_id}", 404, "work_item_not_found")
     if row.kind != "task":
         raise TaskOSError("Only tasks can be scheduled.", 400, "not_schedulable")
+    work_item = _serialize_work_item(row)
     working_hours = get_setting_value(db, "calendar.working_hours")
     occupied = [
         (item.start_at, item.end_at)
@@ -90,11 +91,31 @@ def get_schedule_options(work_item_id: str, db: Session = Depends(get_db)) -> li
     occupied.extend(
         [(block.start_at, block.end_at) for block in db.query(ScheduleBlockModel).all()]
     )
-    return schedule_one_task(
-        _serialize_work_item(row),
+    reference = datetime.utcnow()
+    options = schedule_one_task(
+        work_item,
         existing_blocks=occupied,
         working_hours=working_hours,
+        now=reference,
     )
+    if options:
+        return options
+
+    error_code, message, reason_codes = explain_schedule_unavailable(
+        work_item,
+        existing_blocks=occupied,
+        working_hours=working_hours,
+        now=reference,
+    )
+    write_log(
+        db,
+        severity="warning",
+        stage="schedule_options_unavailable",
+        message=message,
+        related_ids={"work_item_id": work_item_id},
+        details={"reason_codes": reason_codes},
+    )
+    raise TaskOSError(message, 409, error_code)
 
 
 @router.post("/work-items/{work_item_id}/schedule", response_model=ScheduleBlock)

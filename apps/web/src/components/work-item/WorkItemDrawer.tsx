@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import type { ConfirmedWorkItem, ScheduleBlock } from "@taskos/shared-schemas";
+import { getApiErrorMessage } from "../../api/errors";
 import { api, type ScheduleOption } from "../../api/client";
 import { useI18n } from "../../i18n";
 import { formatDateTimeForLocale, formatTimeForLocale } from "../../i18n/format";
@@ -37,11 +38,13 @@ export function WorkItemDrawer({
   const [options, setOptions] = useState<ScheduleOption[] | null>(null);
   const [publishDialogOpen, setPublishDialogOpen] = useState(false);
   const [blockOverride, setBlockOverride] = useState<ScheduleBlock | null>(null);
+  const [scheduleOptionsError, setScheduleOptionsError] = useState("");
 
   useEffect(() => {
     setOptions(null);
     setPublishDialogOpen(false);
     setBlockOverride(null);
+    setScheduleOptionsError("");
   }, [selected?.kind === "schedule-block" ? selected.block.id : selected?.kind === "work-item" ? selected.item.id : null]);
 
   const settingsQuery = useQuery({
@@ -61,7 +64,11 @@ export function WorkItemDrawer({
 
   const scheduleOptionsMutation = useMutation({
     mutationFn: (workItemId: string) => api.getScheduleOptions(workItemId),
-    onSuccess: (data) => setOptions(data),
+    onSuccess: (data) => {
+      setScheduleOptionsError("");
+      setOptions(data);
+    },
+    onError: (error) => setScheduleOptionsError(getApiErrorMessage(error, t)),
   });
   const publishMutation = useMutation({
     mutationFn: (blockId: string) => api.publishScheduleBlock(blockId),
@@ -201,11 +208,15 @@ export function WorkItemDrawer({
                   type="button"
                   className="primary-button"
                   disabled={scheduleOptionsMutation.isPending}
-                  onClick={() => scheduleOptionsMutation.mutate(selected.item.id)}
+                  onClick={() => {
+                    setScheduleOptionsError("");
+                    scheduleOptionsMutation.mutate(selected.item.id);
+                  }}
                 >
                   {t("actions.schedule")}
                 </button>
               ) : null}
+              {scheduleOptionsError ? <p className="error-text">{scheduleOptionsError}</p> : null}
             </section>
 
             {selected.item.kind === "task" && publishTargetBlock ? (

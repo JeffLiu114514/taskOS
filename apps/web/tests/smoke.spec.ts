@@ -46,6 +46,56 @@ test("manual capture reaches inbox and confirms into calendar", async ({ page })
   await expect(page.locator(".block-schedule").filter({ hasText: messageTitle }).first()).toBeVisible();
 });
 
+test("confirm and schedule shows a clear message when no feasible slot exists", async ({ page, request }) => {
+  await request.patch(`${API_BASE}/settings/language.ui_language`, {
+    data: { value_json: "zh-CN" },
+  });
+  await request.patch(`${API_BASE}/settings/calendar.working_hours`, {
+    data: {
+      value_json: {
+        timezone: "local",
+        days: [0, 1, 2, 3, 4, 5, 6],
+        start: "09:00",
+        end: "10:00",
+      },
+    },
+  });
+
+  try {
+    await page.goto("/calendar");
+    await page.getByRole("button", { name: "捕获" }).click();
+    await page
+      .locator(".overlay-card textarea")
+      .fill("Please prepare the board memo by Friday. It needs two uninterrupted hours.");
+    await page.locator(".overlay-card").getByRole("button", { name: "捕获" }).click();
+
+    await page.waitForURL("**/inbox");
+    const draftButton = page
+      .locator("button")
+      .filter({ hasText: "Please prepare the board memo" })
+      .first();
+    await expect(draftButton).toBeVisible();
+    await draftButton.click();
+    await page.getByLabel("时长（分钟）").fill("120");
+    await page.getByRole("button", { name: "确认并安排" }).click();
+
+    const scheduleOverlay = page.locator(".overlay-card").filter({ hasText: "安排日程" }).first();
+    await expect(scheduleOverlay).toContainText("无法安排：任务时长超过当前配置的工作时间窗口。");
+    await expect(scheduleOverlay).not.toContainText("configured working-hours window");
+  } finally {
+    await request.patch(`${API_BASE}/settings/calendar.working_hours`, {
+      data: {
+        value_json: {
+          timezone: "local",
+          days: [0, 1, 2, 3, 4],
+          start: "09:00",
+          end: "18:00",
+        },
+      },
+    });
+  }
+});
+
 test("settings tooltip and locale persistence work", async ({ page, request }) => {
   await request.patch(`${API_BASE}/settings/language.ui_language`, {
     data: { value_json: "zh-CN" },

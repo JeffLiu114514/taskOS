@@ -439,6 +439,48 @@ def test_publish_schedule_block_requires_google_calendar_connection() -> None:
     assert publish_response.json()["error"]["code"] == "google_calendar_not_connected"
 
 
+def test_schedule_options_returns_clear_error_when_duration_exceeds_working_hours() -> None:
+    reset_db()
+    client = TestClient(app)
+
+    client.patch(
+        "/settings/calendar.working_hours",
+        json={
+            "value_json": {
+                "timezone": "local",
+                "days": [0, 1, 2, 3, 4, 5, 6],
+                "start": "09:00",
+                "end": "10:00",
+            }
+        },
+    )
+    input_response = client.post(
+        "/inputs/manual",
+        json={
+            "raw_text": "Please prepare the board memo by Friday. It needs two uninterrupted hours.",
+            "source_label": "Schedule Failure",
+            "language": "en-US",
+        },
+    )
+    input_id = input_response.json()["input_id"]
+    draft = client.post(f"/inputs/{input_id}/analyze").json()
+    work_item = client.post(
+        f"/drafts/{draft['draft_id']}/confirm",
+        json={"kind": "task", "title": "Prepare the board memo", "estimated_duration_min": 120},
+    ).json()
+
+    response = client.post(f"/work-items/{work_item['id']}/schedule-options")
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "schedule_duration_exceeds_working_hours"
+    assert "configured working-hours window" in response.json()["error"]["message"]
+
+    refreshed = client.get(f"/work-items/{work_item['id']}").json()
+    assert refreshed["status"] == "backlog"
+    logs = client.get("/logs").json()
+    unavailable_log = next(event for event in logs if event["stage"] == "schedule_options_unavailable")
+    assert unavailable_log["details_json"]["reason_codes"] == ["duration_exceeds_working_hours_window"]
+
+
 def test_publish_and_unpublish_schedule_block_persist_stub_state() -> None:
     reset_db()
     client = TestClient(app)

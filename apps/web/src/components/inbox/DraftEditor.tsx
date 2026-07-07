@@ -10,6 +10,7 @@ export function DraftEditor({
   endAt,
   duration,
   priority,
+  errorMessage,
   onTitleChange,
   onKindChange,
   onDeadlineChange,
@@ -31,6 +32,7 @@ export function DraftEditor({
   endAt: string;
   duration: number;
   priority: number;
+  errorMessage?: string;
   onTitleChange: (value: string) => void;
   onKindChange: (value: "task" | "event" | "unknown") => void;
   onDeadlineChange: (value: string) => void;
@@ -123,6 +125,7 @@ export function DraftEditor({
         <ConstraintRow title={t("workItem.dependencies")} items={dependencies} />
       </section>
 
+      {errorMessage ? <p className="error-text">{errorMessage}</p> : null}
       <div className="button-row">
         <button type="button" className="text-button" onClick={onSave}>
           {t("actions.save")}

@@ -290,6 +290,15 @@
     "caveats": "Caveats",
     "relatedEntries": "Related entries"
   },
+  "errors": {
+    "genericRequestFailed": "The request could not be completed.",
+    "noScheduleOptionsReturned": "No schedule options were returned.",
+    "scheduleDurationExceedsWorkingHours": "No schedule option is available because the task duration is longer than the configured working-hours window.",
+    "scheduleDeadlinePassed": "No schedule option is available because the deadline has already passed.",
+    "scheduleNoSlotBeforeDeadline": "No schedule option is available within working hours before the deadline.",
+    "scheduleAllSlotsConflicted": "No schedule option is available because every working-hour slot in the next 7 days is already occupied.",
+    "scheduleNoFreeSlotNextSevenDays": "No schedule option is available in the next 7 days within the configured working hours."
+  },
   "reasonCodes": {
     "labels": {
       "before_deadline": "Before deadline",

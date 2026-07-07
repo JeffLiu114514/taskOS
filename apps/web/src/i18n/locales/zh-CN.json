@@ -290,6 +290,15 @@
     "caveats": "注意事项",
     "relatedEntries": "相关条目"
   },
+  "errors": {
+    "genericRequestFailed": "请求未能完成。",
+    "noScheduleOptionsReturned": "没有返回可用的安排选项。",
+    "scheduleDurationExceedsWorkingHours": "无法安排：任务时长超过当前配置的工作时间窗口。",
+    "scheduleDeadlinePassed": "无法安排：这个任务的截止时间已过。",
+    "scheduleNoSlotBeforeDeadline": "无法安排：截止时间前的工作时间内没有可用时段。",
+    "scheduleAllSlotsConflicted": "无法安排：未来 7 天内的工作时间段都已被占用。",
+    "scheduleNoFreeSlotNextSevenDays": "无法安排：未来 7 天内没有可用的工作时间段。"
+  },
   "reasonCodes": {
     "labels": {
       "before_deadline": "在截止时间前",

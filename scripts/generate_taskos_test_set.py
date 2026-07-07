@@ -155,6 +155,53 @@ def build_cases() -> dict:
                 },
             },
             {
+                "id": "schedule_duration_exceeds_working_hours",
+                "kind": "manual_work_item_flow",
+                "input": {
+                    "raw_text": "Please prepare the board memo by Friday. It needs two uninterrupted hours.",
+                    "language": "en-US",
+                    "source_label": "Generated Schedule Constraint Set",
+                },
+                "preconditions": {
+                    "settings": {
+                        "calendar.working_hours": {
+                            "timezone": "local",
+                            "days": [0, 1, 2, 3, 4, 5, 6],
+                            "start": "09:00",
+                            "end": "10:00",
+                        }
+                    }
+                },
+                "actions": [
+                    {"type": "analyze"},
+                    {
+                        "type": "confirm",
+                        "kind": "task",
+                        "title": "Prepare the board memo",
+                        "estimated_duration_min": 120,
+                    },
+                    {"type": "schedule_should_fail"},
+                ],
+                "expected": {
+                    "draft": {
+                        "candidate_kind": "task",
+                        "title_contains": "Please prepare the board memo",
+                        "evidence_quote_contains": "two uninterrupted hours",
+                    },
+                    "work_item": {
+                        "kind": "task",
+                        "status": "backlog",
+                        "title_contains": "Prepare the board memo",
+                    },
+                    "schedule_error": {
+                        "status_code": 409,
+                        "error_code": "schedule_duration_exceeds_working_hours",
+                        "message_contains": "configured working-hours window",
+                    },
+                    "logs": {"stages": ["draft_confirmed", "schedule_options_unavailable"]},
+                },
+            },
+            {
                 "id": "auto_generate_drafts_off_no_draft",
                 "kind": "ui_capture_setting_boundary",
                 "input": {
