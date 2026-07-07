@@ -142,7 +142,7 @@ test("control center models surface manual stage settings and ollama health", as
     await page.goto("/control-center");
     await page.getByRole("button", { name: "模型" }).click();
     await expect(page.getByText("手动阶段模型")).toBeVisible();
-    await expect(page.getByText("工作项抽取")).toBeVisible();
+    await expect(page.locator(".model-stage-grid").getByText("工作项抽取")).toBeVisible();
     await page.getByRole("button", { name: "检查连接" }).click();
     const ollamaCard = page.locator(".source-card").filter({ hasText: "Ollama 状态" }).first();
     await expect(ollamaCard).toContainText("不可用");

@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
+from threading import Barrier
 
 from fastapi.testclient import TestClient
 
 from app.ai.schemas import OllamaHealthStatus
+from app.connectors.service import ensure_connector_instances
 from app.core.errors import TaskOSError
 from app.db.models import (
     ActiveRuleModel,
@@ -255,6 +258,29 @@ def test_ignore_draft_persists_ignored_state() -> None:
     ignored = client.get(f"/drafts/{draft['draft_id']}").json()
     assert ignored["status"] == "ignored"
     assert client.get("/drafts?status=pending_review").json() == []
+
+
+def test_connector_bootstrap_is_stable_under_parallel_sessions() -> None:
+    reset_db()
+    barrier = Barrier(6)
+
+    def bootstrap_once() -> None:
+        with SessionLocal() as db:
+            barrier.wait(timeout=5)
+            ensure_connector_instances(db)
+
+    with ThreadPoolExecutor(max_workers=6) as executor:
+        futures = [executor.submit(bootstrap_once) for _ in range(6)]
+        for future in futures:
+            future.result()
+
+    with SessionLocal() as db:
+        rows = db.query(ConnectorInstanceModel).order_by(ConnectorInstanceModel.id.asc()).all()
+        assert [row.id for row in rows] == [
+            "gmail:personal",
+            "google_calendar:primary",
+            "manual:local",
+        ]
 
 
 def test_connector_instances_support_toggle_and_sync_state() -> None:

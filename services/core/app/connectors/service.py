@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
 
 from app.connectors.manifests import CONNECTOR_MANIFESTS, DEFAULT_CONNECTOR_INSTANCES
@@ -22,22 +23,24 @@ def list_connector_manifests() -> list[ConnectorManifest]:
 
 
 def ensure_connector_instances(db: Session) -> None:
-    existing_ids = {row.id for row in db.query(ConnectorInstanceModel.id).all()}
-    for payload in DEFAULT_CONNECTOR_INSTANCES:
-        if payload["id"] in existing_ids:
-            continue
-        db.add(
-            ConnectorInstanceModel(
-                id=payload["id"],
-                connector_id=payload["connector_id"],
-                account_label=payload["account_label"],
-                enabled=payload["enabled"],
-                polling_interval_min=payload["polling_interval_min"],
-                last_sync_at=None,
-                last_error=None,
-                updated_at=datetime.utcnow(),
-            )
-        )
+    payloads = [
+        {
+            "id": payload["id"],
+            "connector_id": payload["connector_id"],
+            "account_label": payload["account_label"],
+            "enabled": payload["enabled"],
+            "polling_interval_min": payload["polling_interval_min"],
+            "last_sync_at": None,
+            "last_error": None,
+            "updated_at": datetime.utcnow(),
+        }
+        for payload in DEFAULT_CONNECTOR_INSTANCES
+    ]
+    if not payloads:
+        return
+    statement = sqlite_insert(ConnectorInstanceModel).values(payloads)
+    statement = statement.on_conflict_do_nothing(index_elements=["id"])
+    db.execute(statement)
     db.commit()
 
 
