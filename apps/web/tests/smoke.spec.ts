@@ -60,6 +60,26 @@ test("settings tooltip and locale persistence work", async ({ page, request }) =
 
 
 
+test("manual book search resolves publish guidance by intent", async ({ page, request }) => {
+  await request.patch(`${API_BASE}/settings/language.ui_language`, {
+    data: { value_json: "zh-CN" },
+  });
+
+  await page.goto("/calendar");
+  await page.getByRole("button", { name: "打开手册" }).click();
+
+  const manualDrawer = page.locator(".drawer-manual");
+  await expect(manualDrawer).toContainText("使用手册");
+  await manualDrawer.getByLabel("搜索手册").fill("Confirm & Schedule 后直接发布到 Google Calendar");
+  await manualDrawer.getByRole("button", { name: "发布到 Google Calendar" }).click();
+
+  await expect(manualDrawer).toContainText("automation.ask_before_calendar_publish");
+  await expect(manualDrawer).toContainText("Confirm & Schedule 后直接发布到 Google Calendar");
+  await manualDrawer.getByRole("button", { name: "确认并安排后自动发布" }).click();
+  await expect(manualDrawer).toContainText("当前仓库仍未接入真实外部发布");
+});
+
+
 test("control center source detail panel manages placeholder gmail connection", async ({ page, request }) => {
   await request.patch(`${API_BASE}/settings/sources.gmail.personal.auth_state`, {
     data: { value_json: "disconnected" },

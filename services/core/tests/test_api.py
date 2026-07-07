@@ -157,6 +157,25 @@ def test_settings_manual_and_preference_chat() -> None:
         for related_entry in entry["related_entries"]:
             assert related_entry in manual_ids
 
+    manual_search = client.get(
+        "/manual/search",
+        params={"q": "Confirm & Schedule 后直接发布到 Google Calendar"},
+    )
+    assert manual_search.status_code == 200
+    manual_search_results = manual_search.json()
+    assert manual_search_results
+    assert manual_search_results[0]["id"] == "manual.calendar.publish_to_google_calendar"
+    assert "automation.ask_before_calendar_publish" in manual_search_results[0]["settings_paths"]
+
+    settings_path_search = client.get(
+        "/manual/search",
+        params={"q": "automation.ask_before_calendar_publish"},
+    )
+    assert settings_path_search.status_code == 200
+    settings_path_ids = {entry["id"] for entry in settings_path_search.json()}
+    assert "manual.calendar.publish_to_google_calendar" in settings_path_ids
+    assert "manual.settings.auto_publish_after_confirm_schedule" in settings_path_ids
+
     help_response = client.get("/help/tooltips")
     assert help_response.status_code == 200
     help_keys = {entry["key"] for entry in help_response.json()}

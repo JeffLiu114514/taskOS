@@ -267,4 +267,5 @@ export const api = {
       method: "POST",
     }),
   getManualIndex: () => request<ManualEntry[]>("/manual/index"),
+  searchManual: (query: string) => request<ManualEntry[]>(`/manual/search?q=${encodeURIComponent(query)}`),
 };

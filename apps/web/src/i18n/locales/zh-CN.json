@@ -203,5 +203,23 @@
     "noResults": "没有匹配的日志",
     "loading": "正在加载日志",
     "loadingRelated": "正在加载关联对象"
+  },
+  "manual": {
+    "open": "打开手册",
+    "hint": "可以按意图、连接器任务或精确设置路径搜索操作说明。",
+    "title": "使用手册",
+    "subtitle": "在调整自动化默认值之前，先用本地手册确认当前工作流和边界。",
+    "search": "搜索手册",
+    "searchPlaceholder": "按意图、设置路径或条目标题搜索",
+    "results": "条目",
+    "resultsCountSuffix": "条结果",
+    "loading": "正在加载手册条目",
+    "noResults": "没有匹配的手册条目",
+    "chooseEntry": "选择一条手册内容查看它的流程说明。",
+    "settingsPaths": "设置路径",
+    "userIntents": "常见意图",
+    "steps": "步骤",
+    "caveats": "注意事项",
+    "relatedEntries": "相关条目"
   }
 }

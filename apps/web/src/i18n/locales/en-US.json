@@ -203,5 +203,23 @@
     "noResults": "No logs matched your filters",
     "loading": "Loading logs",
     "loadingRelated": "Loading related record"
+  },
+  "manual": {
+    "open": "Open Manual",
+    "hint": "Search operating guidance by intent, connector task, or exact setting path.",
+    "title": "Manual Book",
+    "subtitle": "Use the local manual to answer workflow questions before changing automation defaults.",
+    "search": "Search Manual",
+    "searchPlaceholder": "Search by intent, setting path, or entry title",
+    "results": "Entries",
+    "resultsCountSuffix": "results",
+    "loading": "Loading manual entries",
+    "noResults": "No manual entries matched this search",
+    "chooseEntry": "Select a manual entry to inspect its workflow guidance.",
+    "settingsPaths": "Settings paths",
+    "userIntents": "Common intents",
+    "steps": "Steps",
+    "caveats": "Caveats",
+    "relatedEntries": "Related entries"
   }
 }

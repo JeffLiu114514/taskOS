@@ -2,6 +2,7 @@ import { NavLink, Outlet } from "react-router-dom";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ManualCaptureModal } from "./capture/ManualCaptureModal";
+import { ManualBookDrawer } from "./manual/ManualBookDrawer";
 import { SettingsDrawer } from "./settings/SettingsDrawer";
 import { LogsDrawer } from "./logs/LogsDrawer";
 import { api } from "../api/client";
@@ -12,6 +13,7 @@ export function AppShell() {
   const [captureOpen, setCaptureOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [logsOpen, setLogsOpen] = useState(false);
+  const [manualOpen, setManualOpen] = useState(false);
   const manualQuery = useQuery({ queryKey: ["manual"], queryFn: api.getManualIndex });
 
   const manualStatus = manualQuery.isPending
@@ -44,15 +46,24 @@ export function AppShell() {
             {t("actions.logs")}
           </button>
         </div>
-        <div className="manual-hint">
-          <strong>{t("app.manualLabel")}</strong>
-          <span className="muted-text">{manualStatus}</span>
+        <div className="manual-hint compact-stack">
+          <div className="manual-hint-header">
+            <div className="compact-stack">
+              <strong>{t("app.manualLabel")}</strong>
+              <span className="muted-text">{manualStatus}</span>
+            </div>
+            <button type="button" className="text-button" onClick={() => setManualOpen(true)}>
+              {t("manual.open")}
+            </button>
+          </div>
+          <span className="muted-text">{t("manual.hint")}</span>
         </div>
       </aside>
       <div className="content-shell">
         <Outlet />
       </div>
       <ManualCaptureModal open={captureOpen} onClose={() => setCaptureOpen(false)} />
+      <ManualBookDrawer open={manualOpen} onClose={() => setManualOpen(false)} />
       <SettingsDrawer open={settingsOpen} onClose={() => setSettingsOpen(false)} />
       <LogsDrawer open={logsOpen} onClose={() => setLogsOpen(false)} />
     </div>
