@@ -189,6 +189,42 @@ test("control center gmail oauth panel starts localhost auth session", async ({ 
   }
 });
 
+test("control center google calendar oauth panel starts localhost auth session", async ({ page, request }) => {
+  await request.post(`${API_BASE}/connectors/google-calendar/disconnect`);
+  await request.patch(`${API_BASE}/settings/sources.google_calendar.primary.oauth_client_id`, {
+    data: { value_json: "" },
+  });
+
+  try {
+    await page.goto("/control-center");
+    const calendarCard = page.locator(".source-card").filter({ hasText: "Google Calendar" }).first();
+    await calendarCard.getByRole("button", { name: "管理" }).click();
+
+    const detail = page.locator(".source-detail-panel");
+    await expect(detail).toContainText("真实 Google Calendar OAuth");
+
+    const oauthPanel = detail.locator(".google-calendar-oauth-card");
+    await oauthPanel.getByRole("textbox", { name: "OAuth Client ID" }).fill("gcal-client-id");
+    await oauthPanel.getByRole("button", { name: "开始 OAuth" }).click();
+
+    await expect(oauthPanel).toContainText("等待浏览器登录");
+    await expect(oauthPanel.getByRole("link", { name: "打开 Google 登录" })).toHaveAttribute(
+      "href",
+      /accounts\.google\.com/,
+    );
+
+    const oauthClientIdResponse = await request.get(
+      `${API_BASE}/settings/sources.google_calendar.primary.oauth_client_id`,
+    );
+    expect((await oauthClientIdResponse.json()).value_json).toBe("gcal-client-id");
+  } finally {
+    await request.post(`${API_BASE}/connectors/google-calendar/disconnect`);
+    await request.patch(`${API_BASE}/settings/sources.google_calendar.primary.oauth_client_id`, {
+      data: { value_json: "" },
+    });
+  }
+});
+
 test("control center connector instances expose enable and sync status", async ({ page, request }) => {
   await request.patch(`${API_BASE}/connectors/instances/gmail:personal`, {
     data: { enabled: false },

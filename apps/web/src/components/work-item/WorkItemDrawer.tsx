@@ -118,8 +118,10 @@ export function WorkItemDrawer({
       : t("workItem.typeScheduleBlock");
   const workItemPayload = selected.kind === "work-item" ? getWorkItemPayload(selected.item) : getWorkItemPayload(item);
   const publishedCalendar = publishTargetBlock ? getPublishedCalendarState(publishTargetBlock.payload) : null;
-  const googleCalendarConnected =
-    String(settingsMap.get("sources.google_calendar.primary.auth_state") ?? "disconnected") === "stub_connected";
+  const googleCalendarAuthState = String(
+    settingsMap.get("sources.google_calendar.primary.auth_state") ?? "disconnected",
+  ) as "disconnected" | "stub_connected" | "oauth_connected";
+  const googleCalendarConnected = googleCalendarAuthState !== "disconnected";
   const googleCalendarAccount = stringOrNull(settingsMap.get("sources.google_calendar.primary.account_email"));
   const defaultWriteCalendar =
     stringOrNull(settingsMap.get("sources.google_calendar.primary.default_write_calendar")) ?? "primary";
@@ -141,7 +143,11 @@ export function WorkItemDrawer({
               ) : null}
               {selected.kind === "work-item" ? <span className="badge badge-muted">{selected.item.status}</span> : null}
               {selected.kind === "schedule-block" && publishedCalendar ? (
-                <span className="badge badge-muted">{t("workItem.publishStatusPublishedStub")}</span>
+                <span className="badge badge-muted">
+                  {publishedCalendar.mode === "oauth_live"
+                    ? t("workItem.publishStatusPublishedLive")
+                    : t("workItem.publishStatusPublishedStub")}
+                </span>
               ) : null}
             </div>
             <h3>{title}</h3>
@@ -203,6 +209,7 @@ export function WorkItemDrawer({
             {selected.item.kind === "task" && publishTargetBlock ? (
               <CalendarPublishPanel
                 publishedCalendar={publishedCalendar}
+                googleCalendarAuthState={googleCalendarAuthState}
                 googleCalendarConnected={googleCalendarConnected}
                 googleCalendarAccount={googleCalendarAccount}
                 defaultWriteCalendar={defaultWriteCalendar}
@@ -289,6 +296,7 @@ export function WorkItemDrawer({
 
             <CalendarPublishPanel
               publishedCalendar={publishedCalendar}
+              googleCalendarAuthState={googleCalendarAuthState}
               googleCalendarConnected={googleCalendarConnected}
               googleCalendarAccount={googleCalendarAccount}
               defaultWriteCalendar={defaultWriteCalendar}
@@ -332,6 +340,7 @@ export function WorkItemDrawer({
       {publishTargetBlock && publishDialogOpen ? (
         <PublishConfirmOverlay
           block={publishTargetBlock}
+          googleCalendarAuthState={googleCalendarAuthState}
           accountEmail={googleCalendarAccount}
           calendarId={defaultWriteCalendar}
           busy={publishMutation.isPending}
@@ -349,6 +358,7 @@ export function WorkItemDrawer({
 
 function CalendarPublishPanel({
   publishedCalendar,
+  googleCalendarAuthState,
   googleCalendarConnected,
   googleCalendarAccount,
   defaultWriteCalendar,
@@ -359,6 +369,7 @@ function CalendarPublishPanel({
   busy,
 }: {
   publishedCalendar: PublishedCalendarState | null;
+  googleCalendarAuthState: "disconnected" | "stub_connected" | "oauth_connected";
   googleCalendarConnected: boolean;
   googleCalendarAccount: string | null;
   defaultWriteCalendar: string;
@@ -377,7 +388,11 @@ function CalendarPublishPanel({
         <div>
           <span className="muted-text">{t("workItem.publishStatus")}</span>
           <strong>
-            {publishedCalendar ? t("workItem.publishStatusPublishedStub") : t("workItem.publishStatusNotPublished")}
+            {publishedCalendar
+              ? publishedCalendar.mode === "oauth_live"
+                ? t("workItem.publishStatusPublishedLive")
+                : t("workItem.publishStatusPublishedStub")
+              : t("workItem.publishStatusNotPublished")}
           </strong>
         </div>
         <div>
@@ -397,9 +412,13 @@ function CalendarPublishPanel({
       </div>
       <p className="muted-text">
         {publishedCalendar
-          ? t("workItem.publishStubNotice")
-          : googleCalendarConnected
-            ? t("workItem.publishReadyNote")
+          ? publishedCalendar.mode === "oauth_live"
+            ? t("workItem.publishLiveNotice")
+            : t("workItem.publishStubNotice")
+          : googleCalendarAuthState === "oauth_connected"
+            ? t("workItem.publishLiveReadyNote")
+            : googleCalendarAuthState === "stub_connected"
+              ? t("workItem.publishStubReadyNote")
             : t("workItem.publishConnectionRequired")}
       </p>
       {errorMessage ? <p className="error-text">{errorMessage}</p> : null}
@@ -413,7 +432,7 @@ function CalendarPublishPanel({
             {t("workItem.publishToGoogleCalendar")}
           </button>
         )}
-        {!googleCalendarConnected ? (
+        {googleCalendarAuthState === "disconnected" ? (
           <button type="button" className="text-button" onClick={onOpenSources}>
             {t("workItem.openSources")}
           </button>
@@ -425,6 +444,7 @@ function CalendarPublishPanel({
 
 function PublishConfirmOverlay({
   block,
+  googleCalendarAuthState,
   accountEmail,
   calendarId,
   busy,
@@ -432,6 +452,7 @@ function PublishConfirmOverlay({
   onConfirm,
 }: {
   block: ScheduleBlock;
+  googleCalendarAuthState: "disconnected" | "stub_connected" | "oauth_connected";
   accountEmail: string | null;
   calendarId: string;
   busy: boolean;
@@ -449,7 +470,11 @@ function PublishConfirmOverlay({
             {t("actions.cancel")}
           </button>
         </div>
-        <p>{t("workItem.publishDialogBody")}</p>
+        <p>
+          {googleCalendarAuthState === "oauth_connected"
+            ? t("workItem.publishDialogBodyLive")
+            : t("workItem.publishDialogBody")}
+        </p>
         <div className="key-value-grid">
           <div>
             <span className="muted-text">{t("workItem.publishTargetCalendar")}</span>

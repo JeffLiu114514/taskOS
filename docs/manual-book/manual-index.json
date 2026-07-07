@@ -165,10 +165,10 @@
         "把草稿确认成 task。",
         "在 Inbox 或 Calendar 详情里进入安排流程。",
         "从候选时间中选择一个 option。",
-        "确认后系统创建 ScheduleBlock。"
+        "确认后系统创建 ScheduleBlock，并可在详情里继续显式发布到 Google Calendar。"
       ],
       "caveats": [
-        "MVP 不会自动发布到外部日历。"
+        "真实 Google Calendar OAuth 已接入，但默认仍保留 publish confirmation；local stub 连接则只记录本地占位发布状态。"
       ],
       "related_entries": [
         "manual.calendar.publish_to_google_calendar",
@@ -203,7 +203,7 @@
         "确认后写入外部日历。"
       ],
       "caveats": [
-        "当前仓库此流程仍处于 v0.1 开发中。"
+        "真实 Google Calendar OAuth 已接入；如果当前来源仍是 local stub，则相同流程只会记录本地占位发布状态。"
       ],
       "related_entries": [
         "manual.sources.google_calendar_setup",
@@ -307,7 +307,7 @@
         "确认发布流程符合预期后，再考虑降低确认强度。"
       ],
       "caveats": [
-        "当前仓库仍未接入真实外部发布。"
+        "真实 Google Calendar OAuth 会触发真实外部发布；local stub 连接则只记录本地占位状态。"
       ],
       "related_entries": [
         "manual.calendar.publish_to_google_calendar",
@@ -381,11 +381,12 @@
       "steps": [
         "打开 Control Center 的 Sources tab。",
         "选中 Google Calendar 来源并进入详情面板。",
-        "管理连接状态，并确认 read calendars 与 default write calendar。",
+        "真实 Google Calendar 用 Live Google Calendar OAuth 发起 localhost 登录，本地演练则继续用 Use Local Stub / Re-authenticate / Disconnect。",
+        "连接成功后确认 read calendars、default write calendar 和 available calendars。",
         "保持 auto import 和 publish 相关设置在保守默认值。"
       ],
       "caveats": [
-        "当前仓库只提供本地 placeholder connection；真实 Calendar OAuth 和 import/publish 仍需后续接入。"
+        "真实 Google Calendar OAuth 会把 token bundle 放在系统钥匙串；本地 stub flow 继续保留给可重复测试和离线演练。"
       ],
       "related_entries": [
         "manual.calendar.publish_to_google_calendar",

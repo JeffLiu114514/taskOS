@@ -10,7 +10,7 @@ TaskOS is a local-first personal task and calendar hub built from the design and
 ```text
 apps/
   web/          React + TypeScript UI
-  desktop/      Tauri shell placeholder for v0.1
+  desktop/      Tauri desktop shell for the local v0.1 alpha
 services/
   core/         FastAPI core service
 packages/
@@ -70,10 +70,12 @@ docs/
 
 - Generator: `scripts/generate_taskos_test_set.py`
 - Ignored output: `.local/generated-test-sets/taskos-mvp-minimal.json`
+- Live Google Calendar slice matrix: `.local/generated-test-sets/taskos-v01-google-calendar-live-minimal.json`
 - Backend replay: `services/core/tests/test_generated_test_set.py`
 - Skill: `skills/local-first-endstate-pairs/`
 
 ## Current status
 
-- MVP implementation in progress
-- v0.1 connector and desktop work follows after MVP is verified
+- Local-first MVP is working end to end.
+- v0.1 now includes live Gmail localhost OAuth, live Google Calendar localhost OAuth, calendar import, explicit calendar publish/unpublish, local backup/export flows, and a packaged Tauri `.app` build.
+- The desktop bundle currently targets the macOS `.app` artifact by default; DMG packaging can be added back after bundle-specific polish.

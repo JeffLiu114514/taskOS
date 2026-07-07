@@ -1,6 +1,6 @@
 # TaskOS Desktop
 
-Thin Tauri shell for the v0.1 desktop alpha.
+Tauri shell for the local v0.1 desktop alpha.
 
 Current shape:
 
@@ -9,3 +9,4 @@ Current shape:
 - Opens native menu actions for Settings, Logs, and Quit
 
 The packaged shell bundles the web dist plus the local Python core resources.
+The default bundle target is the macOS `.app` artifact so local packaging stays deterministic while DMG-specific polish remains out of the critical path.

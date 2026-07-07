@@ -8,7 +8,7 @@ import secrets
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from email.utils import parseaddr, parsedate_to_datetime
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 from uuid import uuid4
 
 import httpx
@@ -37,6 +37,9 @@ from app.domain.schemas import (
     GmailOAuthSessionStatus,
     GmailOAuthStartRequest,
     GmailOAuthStartResponse,
+    GoogleCalendarOAuthSessionStatus,
+    GoogleCalendarOAuthStartRequest,
+    GoogleCalendarOAuthStartResponse,
     ValueWithConfidence,
     WorkItemDraft,
 )
@@ -68,6 +71,19 @@ GMAIL_OAUTH_TOKEN_URL = "https://oauth2.googleapis.com/token"
 GMAIL_PROFILE_URL = "https://gmail.googleapis.com/gmail/v1/users/me/profile"
 GMAIL_OAUTH_SESSION_TTL = timedelta(minutes=15)
 GMAIL_SECRET_NAMESPACE = "gmail.oauth"
+GOOGLE_CALENDAR_OAUTH_SCOPE = " ".join(
+    [
+        "https://www.googleapis.com/auth/calendar.readonly",
+        "https://www.googleapis.com/auth/calendar.events",
+    ]
+)
+GOOGLE_CALENDAR_OAUTH_AUTHORIZE_URL = "https://accounts.google.com/o/oauth2/v2/auth"
+GOOGLE_CALENDAR_OAUTH_TOKEN_URL = "https://oauth2.googleapis.com/token"
+GOOGLE_CALENDAR_CALENDAR_LIST_URL = (
+    "https://www.googleapis.com/calendar/v3/users/me/calendarList"
+)
+GOOGLE_CALENDAR_EVENTS_BASE_URL = "https://www.googleapis.com/calendar/v3/calendars"
+GOOGLE_CALENDAR_SECRET_NAMESPACE = "google_calendar.oauth"
 
 
 @dataclass
@@ -123,6 +139,30 @@ class GmailOAuthSession:
 
 _GMAIL_OAUTH_SESSIONS: dict[str, GmailOAuthSession] = {}
 _GMAIL_OAUTH_SESSION_IDS_BY_STATE: dict[str, str] = {}
+
+
+@dataclass
+class GoogleCalendarOAuthSession:
+    session_id: str
+    state: str
+    client_id: str
+    client_secret: str | None
+    login_hint: str | None
+    redirect_uri: str
+    code_verifier: str
+    authorize_url: str
+    created_at: datetime
+    status: str = "pending_user"
+    account_email: str | None = None
+    error_message: str | None = None
+
+    @property
+    def expires_at(self) -> datetime:
+        return self.created_at + GMAIL_OAUTH_SESSION_TTL
+
+
+_GOOGLE_CALENDAR_OAUTH_SESSIONS: dict[str, GoogleCalendarOAuthSession] = {}
+_GOOGLE_CALENDAR_OAUTH_SESSION_IDS_BY_STATE: dict[str, str] = {}
 
 
 def list_connector_manifests() -> list[ConnectorManifest]:
@@ -419,6 +459,230 @@ def handle_gmail_oauth_callback(
     )
 
 
+def start_google_calendar_oauth_session(
+    db: Session,
+    body: GoogleCalendarOAuthStartRequest,
+    *,
+    base_url: str,
+) -> GoogleCalendarOAuthStartResponse:
+    ensure_default_settings(db)
+    ensure_connector_instances(db)
+    client_id = body.client_id.strip()
+    if not client_id:
+        raise TaskOSError(
+            "Google Calendar OAuth client ID is required.",
+            400,
+            "google_calendar_oauth_client_id_required",
+        )
+
+    row = _get_default_instance(db, GOOGLE_CALENDAR_CONNECTOR_ID)
+    code_verifier = _generate_pkce_code_verifier()
+    code_challenge = _generate_pkce_code_challenge(code_verifier)
+    session_id = str(uuid4())
+    state = secrets.token_urlsafe(24)
+    redirect_uri = f"{base_url.rstrip('/')}/connectors/google-calendar/oauth/callback"
+    authorize_params = {
+        "client_id": client_id,
+        "redirect_uri": redirect_uri,
+        "response_type": "code",
+        "scope": GOOGLE_CALENDAR_OAUTH_SCOPE,
+        "access_type": "offline",
+        "prompt": "consent",
+        "code_challenge": code_challenge,
+        "code_challenge_method": "S256",
+        "state": state,
+    }
+    if body.login_hint:
+        authorize_params["login_hint"] = body.login_hint.strip()
+    authorize_url = f"{GOOGLE_CALENDAR_OAUTH_AUTHORIZE_URL}?{urlencode(authorize_params)}"
+    session = GoogleCalendarOAuthSession(
+        session_id=session_id,
+        state=state,
+        client_id=client_id,
+        client_secret=body.client_secret.strip() if body.client_secret else None,
+        login_hint=body.login_hint.strip() if body.login_hint else None,
+        redirect_uri=redirect_uri,
+        code_verifier=code_verifier,
+        authorize_url=authorize_url,
+        created_at=datetime.utcnow(),
+    )
+    _GOOGLE_CALENDAR_OAUTH_SESSIONS[session_id] = session
+    _GOOGLE_CALENDAR_OAUTH_SESSION_IDS_BY_STATE[state] = session_id
+    _upsert_setting(db, f"{GOOGLE_CALENDAR_SOURCE_PREFIX}.oauth_client_id", client_id)
+    write_log(
+        db,
+        severity="info",
+        stage="connector_auth_started",
+        message="Google Calendar OAuth flow started",
+        related_ids={"connector_instance_id": row.id},
+        details={"connector_id": row.connector_id, "redirect_uri": redirect_uri},
+    )
+    return GoogleCalendarOAuthStartResponse(
+        auth_session_id=session.session_id,
+        authorize_url=session.authorize_url,
+        redirect_uri=session.redirect_uri,
+        expires_at=session.expires_at,
+    )
+
+
+def get_google_calendar_oauth_session_status(
+    session_id: str,
+) -> GoogleCalendarOAuthSessionStatus:
+    session = _require_google_calendar_oauth_session(session_id)
+    return GoogleCalendarOAuthSessionStatus(
+        auth_session_id=session.session_id,
+        status=session.status,
+        authorize_url=session.authorize_url,
+        redirect_uri=session.redirect_uri,
+        expires_at=session.expires_at,
+        account_email=session.account_email,
+        error_message=session.error_message,
+    )
+
+
+def finish_google_calendar_oauth_session(
+    db: Session,
+    session_id: str,
+    *,
+    code: str,
+) -> ConnectorConnectionResult:
+    ensure_default_settings(db)
+    ensure_connector_instances(db)
+    session = _require_google_calendar_oauth_session(session_id)
+    if session.expires_at < datetime.utcnow():
+        session.status = "error"
+        session.error_message = "This Google Calendar OAuth session expired. Start a new one."
+        raise TaskOSError(
+            session.error_message,
+            400,
+            "google_calendar_oauth_session_expired",
+        )
+
+    token_bundle = _exchange_google_calendar_authorization_code(session, code.strip())
+    if not str(token_bundle.get("refresh_token") or "").strip():
+        existing_bundle = _load_google_calendar_secret_bundle(db)
+        if existing_bundle is not None:
+            token_bundle["refresh_token"] = str(
+                existing_bundle.get("refresh_token") or ""
+            ).strip()
+    if not str(token_bundle.get("refresh_token") or "").strip():
+        raise TaskOSError(
+            (
+                "Google Calendar OAuth completed but no refresh token was returned. "
+                "Reconnect with consent again."
+            ),
+            502,
+            "google_calendar_oauth_missing_refresh_token",
+        )
+
+    calendars = _fetch_google_calendar_list(token_bundle["access_token"])
+    account_email = _derive_google_calendar_account_email(calendars, session.login_hint)
+    token_bundle["account_email"] = account_email
+    ref = _store_google_calendar_secret_bundle(db, token_bundle)
+
+    available_calendars = _serialize_google_calendar_list_entries(calendars)
+    selected_defaults = [
+        calendar["id"]
+        for calendar in available_calendars
+        if calendar.get("primary") is True
+    ] or ["primary"]
+    default_write_calendar = selected_defaults[0]
+
+    row = _get_default_instance(db, GOOGLE_CALENDAR_CONNECTOR_ID)
+    _upsert_setting(db, f"{GOOGLE_CALENDAR_SOURCE_PREFIX}.auth_state", "oauth_connected")
+    _upsert_setting(db, f"{GOOGLE_CALENDAR_SOURCE_PREFIX}.account_email", account_email)
+    _upsert_setting(db, f"{GOOGLE_CALENDAR_SOURCE_PREFIX}.secret_ref", ref.model_dump())
+    _upsert_setting(
+        db,
+        f"{GOOGLE_CALENDAR_SOURCE_PREFIX}.available_calendars",
+        available_calendars,
+    )
+    _upsert_setting(
+        db,
+        f"{GOOGLE_CALENDAR_SOURCE_PREFIX}.read_calendars",
+        selected_defaults,
+    )
+    _upsert_setting(
+        db,
+        f"{GOOGLE_CALENDAR_SOURCE_PREFIX}.default_write_calendar",
+        default_write_calendar,
+    )
+    row.enabled = True
+    row.last_error = None
+    row.updated_at = datetime.utcnow()
+    db.commit()
+    db.refresh(row)
+
+    session.status = "connected"
+    session.account_email = account_email
+    session.error_message = None
+    _GOOGLE_CALENDAR_OAUTH_SESSION_IDS_BY_STATE.pop(session.state, None)
+    session.client_secret = None
+    session.code_verifier = ""
+
+    write_log(
+        db,
+        severity="info",
+        stage="connector_auth_connected",
+        message="Connector connected via Google Calendar OAuth",
+        related_ids={"connector_instance_id": row.id},
+        details={
+            "connector_id": row.connector_id,
+            "account_email": account_email,
+            "auth_mode": "oauth_localhost",
+            "available_calendars": len(available_calendars),
+        },
+    )
+    return ConnectorConnectionResult(
+        instance=_serialize_instance(row),
+        auth_state="oauth_connected",
+        account_email=account_email,
+        message="Google Calendar OAuth connected. Sync now will use the live calendars.",
+    )
+
+
+def handle_google_calendar_oauth_callback(
+    db: Session,
+    *,
+    code: str | None,
+    state: str | None,
+    error: str | None,
+) -> str:
+    if not state:
+        return _oauth_callback_html(
+            "Google Calendar OAuth failed",
+            "Missing OAuth state. Start the flow again.",
+        )
+    session_id = _GOOGLE_CALENDAR_OAUTH_SESSION_IDS_BY_STATE.get(state)
+    if not session_id:
+        return _oauth_callback_html(
+            "Google Calendar OAuth failed",
+            "The OAuth session could not be found. Start the flow again.",
+        )
+    session = _require_google_calendar_oauth_session(session_id)
+    if error:
+        session.status = "error"
+        session.error_message = error
+        return _oauth_callback_html("Google Calendar OAuth failed", error)
+    if not code:
+        session.status = "error"
+        session.error_message = "Missing authorization code."
+        return _oauth_callback_html("Google Calendar OAuth failed", session.error_message)
+    try:
+        result = finish_google_calendar_oauth_session(db, session_id, code=code)
+    except TaskOSError as exc:
+        session.status = "error"
+        session.error_message = exc.message
+        return _oauth_callback_html("Google Calendar OAuth failed", exc.message)
+    return _oauth_callback_html(
+        "Google Calendar OAuth connected",
+        (
+            f"{result.account_email or 'The account'} is now connected. "
+            "You can close this window and return to TaskOS."
+        ),
+    )
+
+
 def connect_connector(
     db: Session,
     connector_id: str,
@@ -450,7 +714,11 @@ def connect_connector(
         instance=_serialize_instance(row),
         auth_state="stub_connected",
         account_email=account_email,
-        message="Local stub connected. Sync now will use generated placeholder Gmail data.",
+        message=(
+            "Local stub connected. Sync now will use generated placeholder Gmail data."
+            if connector_id == GMAIL_CONNECTOR_ID
+            else "Local stub connected. Sync now will use generated placeholder calendar data."
+        ),
     )
 
 
@@ -461,6 +729,8 @@ def disconnect_connector(db: Session, connector_id: str) -> ConnectorConnectionR
     prefix = _get_source_prefix(row.id)
     if connector_id == GMAIL_CONNECTOR_ID:
         _delete_gmail_secret_bundle(db)
+    if connector_id == GOOGLE_CALENDAR_CONNECTOR_ID:
+        _delete_google_calendar_secret_bundle(db)
     _upsert_setting(db, f"{prefix}.auth_state", "disconnected")
     _upsert_setting(db, f"{prefix}.account_email", "")
     row.enabled = False
@@ -550,6 +820,13 @@ def sync_connector_instance(db: Session, instance_id: str) -> ConnectorSyncResul
         return _sync_gmail_stub(db, row)
 
     if row.connector_id == GOOGLE_CALENDAR_CONNECTOR_ID:
+        auth_state = str(
+            get_setting_value_or_default(
+                db, f"{GOOGLE_CALENDAR_SOURCE_PREFIX}.auth_state", "disconnected"
+            )
+        )
+        if auth_state == "oauth_connected":
+            return _sync_google_calendar_live(db, row)
         return _sync_google_calendar_stub(db, row)
 
     row.last_error = "OAuth connection not configured yet."
@@ -918,6 +1195,20 @@ def _require_gmail_oauth_session(session_id: str) -> GmailOAuthSession:
     return session
 
 
+def _require_google_calendar_oauth_session(session_id: str) -> GoogleCalendarOAuthSession:
+    session = _GOOGLE_CALENDAR_OAUTH_SESSIONS.get(session_id)
+    if session is None:
+        raise TaskOSError(
+            "The Google Calendar OAuth session could not be found. Start a new one.",
+            404,
+            "google_calendar_oauth_session_missing",
+        )
+    if session.expires_at < datetime.utcnow() and session.status == "pending_user":
+        session.status = "error"
+        session.error_message = "This Google Calendar OAuth session expired. Start a new one."
+    return session
+
+
 def _exchange_gmail_authorization_code(session: GmailOAuthSession, code: str) -> dict[str, str]:
     payload = {
         "client_id": session.client_id,
@@ -957,6 +1248,48 @@ def _exchange_gmail_authorization_code(session: GmailOAuthSession, code: str) ->
     }
 
 
+def _exchange_google_calendar_authorization_code(
+    session: GoogleCalendarOAuthSession, code: str
+) -> dict[str, str]:
+    payload = {
+        "client_id": session.client_id,
+        "code": code,
+        "code_verifier": session.code_verifier,
+        "grant_type": "authorization_code",
+        "redirect_uri": session.redirect_uri,
+    }
+    if session.client_secret:
+        payload["client_secret"] = session.client_secret
+
+    with _google_calendar_http_client() as client:
+        response = _post_json_response(
+            client,
+            GOOGLE_CALENDAR_OAUTH_TOKEN_URL,
+            data=payload,
+            error_message="Google Calendar OAuth token exchange failed.",
+            error_code="google_calendar_oauth_exchange_failed",
+        )
+
+    access_token = str(response.get("access_token") or "").strip()
+    if not access_token:
+        raise TaskOSError(
+            "Google Calendar OAuth completed without an access token.",
+            502,
+            "google_calendar_oauth_missing_access_token",
+        )
+
+    expires_in = int(response.get("expires_in") or 3600)
+    return {
+        "access_token": access_token,
+        "refresh_token": str(response.get("refresh_token") or "").strip(),
+        "token_type": str(response.get("token_type") or "Bearer").strip() or "Bearer",
+        "scope": str(response.get("scope") or GOOGLE_CALENDAR_OAUTH_SCOPE).strip()
+        or GOOGLE_CALENDAR_OAUTH_SCOPE,
+        "expires_at": (datetime.utcnow() + timedelta(seconds=max(expires_in, 60))).isoformat(),
+        "client_secret": session.client_secret or "",
+    }
+
+
 def _fetch_gmail_profile(access_token: str) -> dict[str, object]:
     with _gmail_http_client() as client:
         return _request_json(
@@ -967,6 +1300,83 @@ def _fetch_gmail_profile(access_token: str) -> dict[str, object]:
             error_message="Could not fetch the Gmail profile for the connected account.",
             error_code="gmail_profile_fetch_failed",
         )
+
+
+def _fetch_google_calendar_list(access_token: str) -> list[dict[str, object]]:
+    items: list[dict[str, object]] = []
+    page_token: str | None = None
+    with _google_calendar_http_client(timeout=30.0) as client:
+        while True:
+            params: dict[str, object] = {
+                "maxResults": 250,
+                "showDeleted": False,
+                "showHidden": False,
+                "minAccessRole": "reader",
+            }
+            if page_token:
+                params["pageToken"] = page_token
+            payload = _request_json(
+                client,
+                "GET",
+                GOOGLE_CALENDAR_CALENDAR_LIST_URL,
+                access_token=access_token,
+                params=params,
+                error_message="Could not fetch the Google Calendar list for the connected account.",
+                error_code="google_calendar_list_fetch_failed",
+            )
+            raw_items = payload.get("items")
+            if isinstance(raw_items, list):
+                items.extend(item for item in raw_items if isinstance(item, dict))
+            page_token = str(payload.get("nextPageToken") or "").strip() or None
+            if page_token is None:
+                break
+    return items
+
+
+def _serialize_google_calendar_list_entries(
+    calendars: list[dict[str, object]],
+) -> list[dict[str, object]]:
+    entries: list[dict[str, object]] = []
+    for item in calendars:
+        calendar_id = str(item.get("id") or "").strip()
+        if not calendar_id:
+            continue
+        summary = (
+            str(item.get("summaryOverride") or "").strip()
+            or str(item.get("summary") or "").strip()
+            or calendar_id
+        )
+        entries.append(
+            {
+                "id": calendar_id,
+                "summary": summary,
+                "primary": bool(item.get("primary")),
+                "access_role": str(item.get("accessRole") or "").strip(),
+            }
+        )
+    entries.sort(key=lambda entry: (not bool(entry.get("primary")), str(entry["summary"]).casefold()))
+    return entries
+
+
+def _derive_google_calendar_account_email(
+    calendars: list[dict[str, object]],
+    login_hint: str | None,
+) -> str:
+    for item in calendars:
+        if not isinstance(item, dict):
+            continue
+        candidate = str(item.get("id") or "").strip()
+        if candidate and "@" in candidate and item.get("primary") is True:
+            return candidate
+    for item in calendars:
+        if not isinstance(item, dict):
+            continue
+        candidate = str(item.get("id") or "").strip()
+        if candidate and "@" in candidate:
+            return candidate
+    if login_hint and "@" in login_hint:
+        return login_hint.strip()
+    return DEFAULT_SOURCE_EMAILS[GOOGLE_CALENDAR_CONNECTOR_ID]
 
 
 def _oauth_callback_html(title: str, message: str) -> str:
@@ -1029,6 +1439,17 @@ def _store_gmail_secret_bundle(db: Session, token_bundle: dict[str, str]) -> Sec
     return store.put(GMAIL_SECRET_NAMESPACE, GMAIL_INSTANCE_ID, serialized)
 
 
+def _store_google_calendar_secret_bundle(
+    db: Session, token_bundle: dict[str, str]
+) -> SecretReference:
+    existing_ref = _get_google_calendar_secret_reference(db)
+    store = get_secret_store()
+    if existing_ref is not None:
+        store.delete(existing_ref)
+    serialized = json.dumps(token_bundle, ensure_ascii=True, separators=(",", ":"))
+    return store.put(GOOGLE_CALENDAR_SECRET_NAMESPACE, GOOGLE_CALENDAR_INSTANCE_ID, serialized)
+
+
 def _load_gmail_secret_bundle(db: Session) -> dict[str, object] | None:
     reference = _get_gmail_secret_reference(db)
     if reference is None:
@@ -1057,12 +1478,48 @@ def _load_gmail_secret_bundle(db: Session) -> dict[str, object] | None:
     return payload
 
 
+def _load_google_calendar_secret_bundle(db: Session) -> dict[str, object] | None:
+    reference = _get_google_calendar_secret_reference(db)
+    if reference is None:
+        return None
+    raw_value = get_secret_store().get(reference)
+    if raw_value is None:
+        raise TaskOSError(
+            "The stored Google Calendar OAuth secret could not be found. Reconnect Google Calendar.",
+            400,
+            "google_calendar_oauth_secret_missing",
+        )
+    try:
+        payload = json.loads(raw_value)
+    except json.JSONDecodeError as exc:
+        raise TaskOSError(
+            "The stored Google Calendar OAuth secret is invalid. Reconnect Google Calendar.",
+            500,
+            "google_calendar_oauth_secret_invalid",
+        ) from exc
+    if not isinstance(payload, dict):
+        raise TaskOSError(
+            "The stored Google Calendar OAuth secret is invalid. Reconnect Google Calendar.",
+            500,
+            "google_calendar_oauth_secret_invalid",
+        )
+    return payload
+
+
 def _delete_gmail_secret_bundle(db: Session) -> None:
     reference = _get_gmail_secret_reference(db)
     if reference is not None:
         get_secret_store().delete(reference)
     _upsert_setting(db, f"{GMAIL_SOURCE_PREFIX}.secret_ref", None)
     _upsert_setting(db, f"{GMAIL_SOURCE_PREFIX}.last_history_id", "")
+
+
+def _delete_google_calendar_secret_bundle(db: Session) -> None:
+    reference = _get_google_calendar_secret_reference(db)
+    if reference is not None:
+        get_secret_store().delete(reference)
+    _upsert_setting(db, f"{GOOGLE_CALENDAR_SOURCE_PREFIX}.secret_ref", None)
+    _upsert_setting(db, f"{GOOGLE_CALENDAR_SOURCE_PREFIX}.available_calendars", [])
 
 
 def _get_gmail_access_token(db: Session) -> str:
@@ -1083,6 +1540,26 @@ def _get_gmail_access_token(db: Session) -> str:
     ):
         return access_token
     return _refresh_gmail_access_token(db, bundle)
+
+
+def _get_google_calendar_access_token(db: Session) -> str:
+    bundle = _load_google_calendar_secret_bundle(db)
+    if bundle is None:
+        raise TaskOSError(
+            "Google Calendar OAuth is not connected on this machine yet.",
+            400,
+            "google_calendar_oauth_secret_missing",
+        )
+
+    access_token = str(bundle.get("access_token") or "").strip()
+    expires_at = _parse_bundle_datetime(bundle.get("expires_at"))
+    if (
+        access_token
+        and expires_at is not None
+        and expires_at > datetime.utcnow() + timedelta(seconds=60)
+    ):
+        return access_token
+    return _refresh_google_calendar_access_token(db, bundle)
 
 
 def _refresh_gmail_access_token(db: Session, bundle: dict[str, object]) -> str:
@@ -1133,6 +1610,60 @@ def _refresh_gmail_access_token(db: Session, bundle: dict[str, object]) -> str:
     if response.get("token_type"):
         bundle["token_type"] = str(response["token_type"])
     _store_gmail_secret_bundle(
+        db,
+        {key: str(value) if value is not None else "" for key, value in bundle.items()},
+    )
+    return access_token
+
+
+def _refresh_google_calendar_access_token(db: Session, bundle: dict[str, object]) -> str:
+    refresh_token = str(bundle.get("refresh_token") or "").strip()
+    client_id = str(
+        get_setting_value_or_default(db, f"{GOOGLE_CALENDAR_SOURCE_PREFIX}.oauth_client_id", "")
+    ).strip()
+    if not refresh_token or not client_id:
+        raise TaskOSError(
+            "The Google Calendar OAuth secret is incomplete. Reconnect Google Calendar.",
+            400,
+            "google_calendar_oauth_secret_missing",
+        )
+
+    payload = {
+        "client_id": client_id,
+        "grant_type": "refresh_token",
+        "refresh_token": refresh_token,
+    }
+    client_secret = str(bundle.get("client_secret") or "").strip()
+    if client_secret:
+        payload["client_secret"] = client_secret
+
+    with _google_calendar_http_client() as client:
+        response = _post_json_response(
+            client,
+            GOOGLE_CALENDAR_OAUTH_TOKEN_URL,
+            data=payload,
+            error_message="Google Calendar OAuth token refresh failed.",
+            error_code="google_calendar_oauth_refresh_failed",
+        )
+
+    access_token = str(response.get("access_token") or "").strip()
+    if not access_token:
+        raise TaskOSError(
+            "Google Calendar OAuth token refresh completed without an access token.",
+            502,
+            "google_calendar_oauth_missing_access_token",
+        )
+
+    expires_in = int(response.get("expires_in") or 3600)
+    bundle["access_token"] = access_token
+    bundle["expires_at"] = (
+        datetime.utcnow() + timedelta(seconds=max(expires_in, 60))
+    ).isoformat()
+    if response.get("scope"):
+        bundle["scope"] = str(response["scope"])
+    if response.get("token_type"):
+        bundle["token_type"] = str(response["token_type"])
+    _store_google_calendar_secret_bundle(
         db,
         {key: str(value) if value is not None else "" for key, value in bundle.items()},
     )
@@ -1214,6 +1745,51 @@ def _fetch_live_gmail_messages(
     return items
 
 
+def _fetch_live_google_calendar_items(
+    *,
+    access_token: str,
+    selected_calendars: list[str],
+) -> list[GoogleCalendarStubItem]:
+    time_min = (datetime.utcnow() - timedelta(days=14)).isoformat() + "Z"
+    time_max = (datetime.utcnow() + timedelta(days=90)).isoformat() + "Z"
+    items: list[GoogleCalendarStubItem] = []
+    with _google_calendar_http_client(timeout=30.0) as client:
+        for calendar_id in selected_calendars:
+            page_token: str | None = None
+            while True:
+                params: dict[str, object] = {
+                    "singleEvents": True,
+                    "orderBy": "startTime",
+                    "timeMin": time_min,
+                    "timeMax": time_max,
+                    "maxResults": 100,
+                }
+                if page_token:
+                    params["pageToken"] = page_token
+                payload = _request_json(
+                    client,
+                    "GET",
+                    _google_calendar_events_url(calendar_id),
+                    access_token=access_token,
+                    params=params,
+                    error_message="Could not list events from the live Google Calendar.",
+                    error_code="google_calendar_events_list_failed",
+                )
+                raw_items = payload.get("items")
+                if isinstance(raw_items, list):
+                    for raw_item in raw_items:
+                        if not isinstance(raw_item, dict):
+                            continue
+                        event = _build_live_google_calendar_item(calendar_id, raw_item)
+                        if event is not None:
+                            items.append(event)
+                page_token = str(payload.get("nextPageToken") or "").strip() or None
+                if page_token is None:
+                    break
+    items.sort(key=lambda item: item.start_at)
+    return items
+
+
 def _build_live_gmail_message(
     message: dict[str, object],
     *,
@@ -1287,6 +1863,47 @@ def _build_live_gmail_message(
         ),
         previous_messages=previous_messages,
         priority_score=priority_score,
+    )
+
+
+def _build_live_google_calendar_item(
+    calendar_id: str,
+    payload: dict[str, object],
+) -> GoogleCalendarStubItem | None:
+    if str(payload.get("status") or "").strip() == "cancelled":
+        return None
+    raw_event_id = str(payload.get("id") or "").strip()
+    if not raw_event_id:
+        return None
+    start_at = _parse_google_calendar_event_time(payload.get("start"))
+    end_at = _parse_google_calendar_event_time(payload.get("end"))
+    if start_at is None:
+        return None
+    if end_at is None or end_at <= start_at:
+        end_at = start_at + timedelta(hours=1)
+    title = str(payload.get("summary") or "").strip() or "(untitled event)"
+    description = str(payload.get("description") or "").strip()
+    raw_text = f"{title} imported from Google Calendar ({calendar_id})."
+    if description:
+        raw_text = f"{raw_text} {description}"
+    provider_revision = (
+        str(payload.get("etag") or "").strip()
+        or str(payload.get("updated") or "").strip()
+        or f"{start_at.isoformat()}:{end_at.isoformat()}:{title}"
+    )
+    deep_link = (
+        str(payload.get("htmlLink") or "").strip()
+        or f"https://calendar.google.com/calendar/u/0/r/eventedit/{raw_event_id}"
+    )
+    return GoogleCalendarStubItem(
+        external_event_id=raw_event_id,
+        calendar_id=calendar_id,
+        title=title,
+        start_at=start_at,
+        end_at=end_at,
+        deep_link=deep_link,
+        raw_text=raw_text,
+        provider_revision=provider_revision,
     )
 
 
@@ -1386,6 +2003,40 @@ def _parse_bundle_datetime(value: object) -> datetime | None:
     return parsed
 
 
+def _parse_google_calendar_event_time(value: object) -> datetime | None:
+    if not isinstance(value, dict):
+        return None
+    date_time = str(value.get("dateTime") or "").strip()
+    if date_time:
+        return _parse_google_calendar_datetime(date_time)
+    date_only = str(value.get("date") or "").strip()
+    if not date_only:
+        return None
+    try:
+        return datetime.fromisoformat(date_only)
+    except ValueError:
+        return None
+
+
+def _parse_google_calendar_datetime(value: str) -> datetime | None:
+    if not value.strip():
+        return None
+    normalized = value.strip().replace("Z", "+00:00")
+    try:
+        parsed = datetime.fromisoformat(normalized)
+    except ValueError:
+        return None
+    if parsed.tzinfo is not None:
+        parsed = parsed.astimezone().replace(tzinfo=None)
+    return parsed
+
+
+def _serialize_google_calendar_api_datetime(value: datetime) -> str:
+    if value.tzinfo is None:
+        return value.astimezone().isoformat()
+    return value.astimezone().isoformat()
+
+
 def _get_gmail_secret_reference(db: Session) -> SecretReference | None:
     raw_value = get_setting_value_or_default(db, f"{GMAIL_SOURCE_PREFIX}.secret_ref", None)
     if not isinstance(raw_value, dict):
@@ -1396,6 +2047,73 @@ def _get_gmail_secret_reference(db: Session) -> SecretReference | None:
     if not namespace or not key or not backend:
         return None
     return SecretReference(backend=backend, namespace=namespace, key=key)
+
+
+def _get_google_calendar_secret_reference(db: Session) -> SecretReference | None:
+    raw_value = get_setting_value_or_default(db, f"{GOOGLE_CALENDAR_SOURCE_PREFIX}.secret_ref", None)
+    if not isinstance(raw_value, dict):
+        return None
+    namespace = str(raw_value.get("namespace") or "").strip()
+    key = str(raw_value.get("key") or "").strip()
+    backend = str(raw_value.get("backend") or "").strip()
+    if not namespace or not key or not backend:
+        return None
+    return SecretReference(backend=backend, namespace=namespace, key=key)
+
+
+def _google_calendar_http_client(*, timeout: float = 20.0) -> httpx.Client:
+    return httpx.Client(timeout=timeout)
+
+
+def _google_calendar_events_url(calendar_id: str) -> str:
+    return f"{GOOGLE_CALENDAR_EVENTS_BASE_URL}/{quote(calendar_id, safe='')}/events"
+
+
+def create_google_calendar_event(
+    db: Session,
+    *,
+    calendar_id: str,
+    title: str,
+    description: str,
+    start_at: datetime,
+    end_at: datetime,
+) -> dict[str, object]:
+    access_token = _get_google_calendar_access_token(db)
+    payload = {
+        "summary": title,
+        "description": description,
+        "start": {"dateTime": _serialize_google_calendar_api_datetime(start_at)},
+        "end": {"dateTime": _serialize_google_calendar_api_datetime(end_at)},
+        "source": {"title": "TaskOS"},
+    }
+    with _google_calendar_http_client(timeout=30.0) as client:
+        return _request_json(
+            client,
+            "POST",
+            _google_calendar_events_url(calendar_id),
+            access_token=access_token,
+            json_body=payload,
+            error_message="Could not publish the schedule block to Google Calendar.",
+            error_code="google_calendar_publish_failed",
+        )
+
+
+def delete_google_calendar_event(
+    db: Session,
+    *,
+    calendar_id: str,
+    event_id: str,
+) -> None:
+    access_token = _get_google_calendar_access_token(db)
+    with _google_calendar_http_client(timeout=30.0) as client:
+        _request_no_content(
+            client,
+            "DELETE",
+            f"{_google_calendar_events_url(calendar_id)}/{quote(event_id, safe='')}",
+            access_token=access_token,
+            error_message="Could not remove the published event from Google Calendar.",
+            error_code="google_calendar_unpublish_failed",
+        )
 
 
 def _post_json_response(
@@ -1431,9 +2149,47 @@ def _request_json(
     *,
     access_token: str,
     params: dict[str, object] | None = None,
+    json_body: dict[str, object] | None = None,
     error_message: str,
     error_code: str,
 ) -> dict[str, object]:
+    try:
+        response = client.request(
+            method,
+            url,
+            params=params,
+            json=json_body,
+            headers={
+                "Accept": "application/json",
+                "Authorization": f"Bearer {access_token}",
+            },
+        )
+        response.raise_for_status()
+    except httpx.HTTPStatusError as exc:
+        raise TaskOSError(
+            _format_http_error_message(error_message, exc),
+            502,
+            error_code,
+        ) from exc
+    except httpx.HTTPError as exc:
+        raise TaskOSError(
+            f"{error_message} {exc}",
+            502,
+            error_code,
+        ) from exc
+    return _decode_json_payload(response, error_message=error_message, error_code=error_code)
+
+
+def _request_no_content(
+    client: httpx.Client,
+    method: str,
+    url: str,
+    *,
+    access_token: str,
+    params: dict[str, object] | None = None,
+    error_message: str,
+    error_code: str,
+) -> None:
     try:
         response = client.request(
             method,
@@ -1457,7 +2213,6 @@ def _request_json(
             502,
             error_code,
         ) from exc
-    return _decode_json_payload(response, error_message=error_message, error_code=error_code)
 
 
 def _decode_json_payload(
@@ -1486,10 +2241,175 @@ def _decode_json_payload(
 def _format_http_error_message(message: str, exc: httpx.HTTPStatusError) -> str:
     response = exc.response
     if response.status_code in {400, 401, 403}:
-        detail = "Google rejected the request. Reconnect Gmail and try again."
+        detail = "Google rejected the request. Reconnect the source and try again."
     else:
         detail = f"Upstream returned HTTP {response.status_code}."
     return f"{message} {detail}"
+
+
+def _sync_google_calendar_live(
+    db: Session,
+    row: ConnectorInstanceModel,
+) -> ConnectorSyncResult:
+    account_email = (
+        str(
+            get_setting_value_or_default(
+                db,
+                f"{GOOGLE_CALENDAR_SOURCE_PREFIX}.account_email",
+                DEFAULT_SOURCE_EMAILS[GOOGLE_CALENDAR_CONNECTOR_ID],
+            )
+        ).strip()
+        or DEFAULT_SOURCE_EMAILS[GOOGLE_CALENDAR_CONNECTOR_ID]
+    )
+    read_calendars = get_setting_value_or_default(
+        db, f"{GOOGLE_CALENDAR_SOURCE_PREFIX}.read_calendars", ["primary"]
+    )
+    if not isinstance(read_calendars, list):
+        read_calendars = ["primary"]
+    selected_calendars = [str(item).strip() for item in read_calendars if str(item).strip()]
+    if not selected_calendars:
+        row.last_error = None
+        db.commit()
+        db.refresh(row)
+        write_log(
+            db,
+            severity="info",
+            stage="connector_polling_completed",
+            message="Google Calendar sync skipped because no calendars are selected",
+            related_ids={"connector_instance_id": row.id},
+            details={"connector_id": row.connector_id},
+        )
+        return ConnectorSyncResult(
+            instance=_serialize_instance(row),
+            outcome="noop",
+            message="No Google Calendar sources are selected for import.",
+        )
+
+    auto_import = bool(
+        get_setting_value_or_default(db, "calendar.auto_import_calendar_items", True)
+    )
+    locked_default = bool(
+        get_setting_value_or_default(db, "calendar.external_events_locked_by_default", True)
+    )
+
+    try:
+        access_token = _get_google_calendar_access_token(db)
+        available_calendars = _serialize_google_calendar_list_entries(
+            _fetch_google_calendar_list(access_token)
+        )
+        _upsert_setting(
+            db,
+            f"{GOOGLE_CALENDAR_SOURCE_PREFIX}.available_calendars",
+            available_calendars,
+        )
+        items = _fetch_live_google_calendar_items(
+            access_token=access_token,
+            selected_calendars=selected_calendars,
+        )
+    except TaskOSError as exc:
+        row.last_error = exc.message
+        db.commit()
+        db.refresh(row)
+        write_log(
+            db,
+            severity="warning",
+            stage="connector_polling_failed",
+            message="Connector sync failed because Google Calendar OAuth data could not be read",
+            related_ids={"connector_instance_id": row.id},
+            details={"connector_id": row.connector_id, "error": exc.message},
+        )
+        return ConnectorSyncResult(
+            instance=_serialize_instance(row),
+            outcome="error",
+            message=row.last_error,
+        )
+
+    created_events = 0
+    updated_events = 0
+    created_drafts = 0
+    updated_drafts = 0
+
+    for item in items:
+        input_id = _upsert_google_calendar_input(db, row.id, account_email, item)
+        if auto_import:
+            _, created = _upsert_google_calendar_work_item(
+                db,
+                row.id,
+                account_email,
+                input_id,
+                item,
+                locked_default,
+            )
+            if created:
+                created_events += 1
+            else:
+                updated_events += 1
+            _mark_google_calendar_draft_confirmed(db, item.calendar_id, item.external_event_id)
+            write_log(
+                db,
+                severity="info",
+                stage="calendar_import_upserted",
+                message="Google Calendar event imported into confirmed work items",
+                related_ids={"connector_instance_id": row.id, "input_id": input_id},
+                details={
+                    "connector_id": row.connector_id,
+                    "calendar_id": item.calendar_id,
+                    "external_event_id": item.external_event_id,
+                    "auth_mode": "oauth_localhost",
+                },
+            )
+        else:
+            _, created = _upsert_google_calendar_draft(db, input_id, item)
+            if created:
+                created_drafts += 1
+            else:
+                updated_drafts += 1
+            write_log(
+                db,
+                severity="info",
+                stage="calendar_draft_upserted",
+                message="Google Calendar event imported into Inbox review",
+                related_ids={"connector_instance_id": row.id, "input_id": input_id},
+                details={
+                    "connector_id": row.connector_id,
+                    "calendar_id": item.calendar_id,
+                    "external_event_id": item.external_event_id,
+                    "auth_mode": "oauth_localhost",
+                },
+            )
+
+    row.last_error = None
+    db.commit()
+    db.refresh(row)
+    write_log(
+        db,
+        severity="info",
+        stage="connector_polling_completed",
+        message="Google Calendar sync completed against the live calendars",
+        related_ids={"connector_instance_id": row.id},
+        details={
+            "connector_id": row.connector_id,
+            "auth_mode": "oauth_localhost",
+            "import_mode": "confirmed_work_item" if auto_import else "draft_review",
+            "created_events": created_events,
+            "updated_events": updated_events,
+            "created_drafts": created_drafts,
+            "updated_drafts": updated_drafts,
+            "selected_calendars": selected_calendars,
+        },
+    )
+    return ConnectorSyncResult(
+        instance=_serialize_instance(row),
+        outcome="success",
+        message=(
+            f"Imported {created_events} new Google Calendar events and updated {updated_events}."
+            if auto_import
+            else (
+                f"Created {created_drafts} Google Calendar Inbox drafts and updated "
+                f"{updated_drafts}."
+            )
+        ),
+    )
 
 
 def _sync_google_calendar_stub(
@@ -1581,7 +2501,7 @@ def _sync_google_calendar_stub(
                 created_events += 1
             else:
                 updated_events += 1
-            _mark_google_calendar_draft_confirmed(db, item.external_event_id)
+            _mark_google_calendar_draft_confirmed(db, item.calendar_id, item.external_event_id)
             write_log(
                 db,
                 severity="info",
@@ -1829,7 +2749,7 @@ def _upsert_google_calendar_input(
     account_email: str,
     item: GoogleCalendarStubItem,
 ) -> str:
-    existing = _find_google_calendar_input(db, item.external_event_id)
+    existing = _find_google_calendar_input(db, item.calendar_id, item.external_event_id)
     input_id = existing.id if existing is not None else str(uuid4())
     now_iso = datetime.utcnow().isoformat()
     payload = CanonicalInput(
@@ -1843,6 +2763,7 @@ def _upsert_google_calendar_input(
             "capture_mode": "polling",
             "provider_event_id": item.external_event_id,
             "provider_revision": item.provider_revision,
+            "calendar_id": item.calendar_id,
         },
         visibility={
             "text_fidelity": "summary_only",
@@ -2000,7 +2921,7 @@ def _upsert_google_calendar_work_item(
     item: GoogleCalendarStubItem,
     locked_default: bool,
 ) -> tuple[ConfirmedWorkItemModel, bool]:
-    existing = _find_google_calendar_work_item(db, item.external_event_id)
+    existing = _find_google_calendar_work_item(db, item.calendar_id, item.external_event_id)
     now_iso = datetime.utcnow().isoformat()
     duration_minutes = int((item.end_at - item.start_at).total_seconds() // 60)
     provenance_json = {
@@ -2077,7 +2998,7 @@ def _upsert_google_calendar_draft(
     input_id: str,
     item: GoogleCalendarStubItem,
 ) -> tuple[WorkItemDraftModel, bool]:
-    existing = _find_google_calendar_draft(db, item.external_event_id)
+    existing = _find_google_calendar_draft(db, item.calendar_id, item.external_event_id)
     duration_minutes = int((item.end_at - item.start_at).total_seconds() // 60)
     draft_payload = WorkItemDraft(
         draft_id=existing.id if existing is not None else str(uuid4()),
@@ -2166,8 +3087,12 @@ def _upsert_google_calendar_draft(
     return existing, False
 
 
-def _mark_google_calendar_draft_confirmed(db: Session, external_event_id: str) -> None:
-    row = _find_google_calendar_draft(db, external_event_id)
+def _mark_google_calendar_draft_confirmed(
+    db: Session,
+    calendar_id: str,
+    external_event_id: str,
+) -> None:
+    row = _find_google_calendar_draft(db, calendar_id, external_event_id)
     if row is None or row.status != "pending_review":
         return
     payload = dict(row.payload_json)
@@ -2189,21 +3114,28 @@ def _find_gmail_input(db: Session, external_message_id: str) -> CanonicalInputMo
     return None
 
 
-def _find_google_calendar_input(db: Session, external_event_id: str) -> CanonicalInputModel | None:
+def _find_google_calendar_input(
+    db: Session, calendar_id: str | None, external_event_id: str
+) -> CanonicalInputModel | None:
+    fallback: CanonicalInputModel | None = None
     for row in db.query(CanonicalInputModel).all():
         payload = row.payload_json if isinstance(row.payload_json, dict) else {}
         source = payload.get("source") if isinstance(payload.get("source"), dict) else {}
-        if (
-            source.get("connector_id") == GOOGLE_CALENDAR_CONNECTOR_ID
-            and source.get("provider_event_id") == external_event_id
-        ):
+        if source.get("connector_id") != GOOGLE_CALENDAR_CONNECTOR_ID:
+            continue
+        if source.get("provider_event_id") != external_event_id:
+            continue
+        if calendar_id is None or source.get("calendar_id") == calendar_id:
             return row
-    return None
+        if fallback is None and external_event_id.startswith("gcal-stub-"):
+            fallback = row
+    return fallback
 
 
 def _find_google_calendar_work_item(
-    db: Session, external_event_id: str
+    db: Session, calendar_id: str | None, external_event_id: str
 ) -> ConfirmedWorkItemModel | None:
+    fallback: ConfirmedWorkItemModel | None = None
     for row in db.query(ConfirmedWorkItemModel).all():
         payload = row.payload_json if isinstance(row.payload_json, dict) else {}
         external_calendar = (
@@ -2211,9 +3143,13 @@ def _find_google_calendar_work_item(
             if isinstance(payload.get("external_calendar"), dict)
             else {}
         )
-        if external_calendar.get("external_event_id") == external_event_id:
+        if external_calendar.get("external_event_id") != external_event_id:
+            continue
+        if calendar_id is None or external_calendar.get("calendar_id") == calendar_id:
             return row
-    return None
+        if fallback is None and external_event_id.startswith("gcal-stub-"):
+            fallback = row
+    return fallback
 
 
 def _find_gmail_draft(db: Session, external_message_id: str) -> WorkItemDraftModel | None:
@@ -2227,15 +3163,22 @@ def _find_gmail_draft(db: Session, external_message_id: str) -> WorkItemDraftMod
     return None
 
 
-def _find_google_calendar_draft(db: Session, external_event_id: str) -> WorkItemDraftModel | None:
+def _find_google_calendar_draft(
+    db: Session, calendar_id: str | None, external_event_id: str
+) -> WorkItemDraftModel | None:
+    fallback: WorkItemDraftModel | None = None
     for row in db.query(WorkItemDraftModel).all():
         payload = row.payload_json if isinstance(row.payload_json, dict) else {}
         traceability = (
             payload.get("traceability") if isinstance(payload.get("traceability"), dict) else {}
         )
-        if traceability.get("provider_event_id") == external_event_id:
+        if traceability.get("provider_event_id") != external_event_id:
+            continue
+        if calendar_id is None or traceability.get("calendar_id") == calendar_id:
             return row
-    return None
+        if fallback is None and external_event_id.startswith("gcal-stub-"):
+            fallback = row
+    return fallback
 
 
 def _format_calendar_label(calendar_id: str) -> str:

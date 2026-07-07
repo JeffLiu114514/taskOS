@@ -32,8 +32,9 @@ Prefer this order:
 1. One happy-path task pipeline case.
 2. One fixed-event case.
 3. One rollback, ignore, or rejection case.
-4. One system-surface case for settings/manual/connectors when those are product requirements.
-5. One rule or automation-activation case when automation state is persisted.
+4. One connector-auth transition case when OAuth or device-local auth state is a product requirement.
+5. One system-surface case for settings/manual/connectors when those are product requirements.
+6. One rule or automation-activation case when automation state is persisted.
 
 Stop when each remaining case would duplicate an already-proven invariant.
 

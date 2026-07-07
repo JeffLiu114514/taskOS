@@ -5,6 +5,7 @@ from datetime import datetime
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
+from app.connectors.service import create_google_calendar_event, delete_google_calendar_event
 from app.core.errors import TaskOSError
 from app.db.models import ConfirmedWorkItemModel, ScheduleBlockModel
 from app.db.session import get_db
@@ -146,7 +147,7 @@ def publish_schedule_block(block_id: str, db: Session = Depends(get_db)) -> Sche
         raise TaskOSError(f"Schedule block not found: {block_id}", 404, "schedule_block_not_found")
 
     auth_state = str(get_setting_value(db, f"{GOOGLE_CALENDAR_SOURCE_PREFIX}.auth_state"))
-    if auth_state != "stub_connected":
+    if auth_state not in {"stub_connected", "oauth_connected"}:
         raise TaskOSError(
             "Google Calendar is not connected on this device.",
             400,
@@ -168,15 +169,48 @@ def publish_schedule_block(block_id: str, db: Session = Depends(get_db)) -> Sche
         or "primary"
     )
     published_at = datetime.utcnow().isoformat()
-    payload["external_calendar"] = {
-        "provider": "google_calendar",
-        "mode": "local_stub",
-        "status": "published",
-        "calendar_id": calendar_id,
-        "account_email": account_email,
-        "external_event_id": f"gcal-stub-{row.id}",
-        "published_at": published_at,
-    }
+    if auth_state == "oauth_connected":
+        work_item = db.get(ConfirmedWorkItemModel, row.work_item_id)
+        description = (
+            work_item.description
+            if work_item is not None and work_item.description
+            else f"Scheduled from TaskOS block {row.id}."
+        )
+        published_event = create_google_calendar_event(
+            db,
+            calendar_id=calendar_id,
+            title=row.title,
+            description=description,
+            start_at=row.start_at,
+            end_at=row.end_at,
+        )
+        external_event_id = str(published_event.get("id") or "").strip()
+        if not external_event_id:
+            raise TaskOSError(
+                "Google Calendar returned an invalid publish response.",
+                502,
+                "google_calendar_publish_invalid_response",
+            )
+        payload["external_calendar"] = {
+            "provider": "google_calendar",
+            "mode": "oauth_live",
+            "status": "published",
+            "calendar_id": calendar_id,
+            "account_email": account_email,
+            "external_event_id": external_event_id,
+            "published_at": published_at,
+            "html_link": str(published_event.get("htmlLink") or "").strip() or None,
+        }
+    else:
+        payload["external_calendar"] = {
+            "provider": "google_calendar",
+            "mode": "local_stub",
+            "status": "published",
+            "calendar_id": calendar_id,
+            "account_email": account_email,
+            "external_event_id": f"gcal-stub-{row.id}",
+            "published_at": published_at,
+        }
     row.payload_json = payload
     db.commit()
     db.refresh(row)
@@ -184,7 +218,11 @@ def publish_schedule_block(block_id: str, db: Session = Depends(get_db)) -> Sche
         db,
         severity="info",
         stage="calendar_publish_succeeded",
-        message="Schedule block published to Google Calendar via local stub",
+        message=(
+            "Schedule block published to Google Calendar"
+            if auth_state == "oauth_connected"
+            else "Schedule block published to Google Calendar via local stub"
+        ),
         related_ids={
             "schedule_block_id": row.id,
             "work_item_id": row.work_item_id,
@@ -194,7 +232,8 @@ def publish_schedule_block(block_id: str, db: Session = Depends(get_db)) -> Sche
             "connector_id": "google_calendar",
             "calendar_id": calendar_id,
             "account_email": account_email,
-            "external_event_id": f"gcal-stub-{row.id}",
+            "external_event_id": payload["external_calendar"]["external_event_id"],
+            "mode": payload["external_calendar"]["mode"],
         },
     )
     return _serialize_schedule_block(row)
@@ -212,6 +251,16 @@ def unpublish_schedule_block(block_id: str, db: Session = Depends(get_db)) -> Sc
         return _serialize_schedule_block(row)
 
     external_event_id = str(current_state.get("external_event_id") or "")
+    calendar_id = str(current_state.get("calendar_id") or "").strip() or "primary"
+    if (
+        str(current_state.get("mode") or "").strip() == "oauth_live"
+        and external_event_id
+    ):
+        delete_google_calendar_event(
+            db,
+            calendar_id=calendar_id,
+            event_id=external_event_id,
+        )
     payload.pop("external_calendar", None)
     row.payload_json = payload
     db.commit()
@@ -220,7 +269,11 @@ def unpublish_schedule_block(block_id: str, db: Session = Depends(get_db)) -> Sc
         db,
         severity="info",
         stage="calendar_publish_removed",
-        message="Published Google Calendar placeholder removed from schedule block",
+        message=(
+            "Published Google Calendar event removed from schedule block"
+            if str(current_state.get("mode") or "").strip() == "oauth_live"
+            else "Published Google Calendar placeholder removed from schedule block"
+        ),
         related_ids={
             "schedule_block_id": row.id,
             "work_item_id": row.work_item_id,
@@ -229,6 +282,8 @@ def unpublish_schedule_block(block_id: str, db: Session = Depends(get_db)) -> Sc
         details={
             "connector_id": "google_calendar",
             "external_event_id": external_event_id,
+            "calendar_id": calendar_id,
+            "mode": current_state.get("mode"),
         },
     )
     return _serialize_schedule_block(row)

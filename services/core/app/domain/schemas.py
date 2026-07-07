@@ -353,3 +353,30 @@ class GmailOAuthSessionStatus(BaseModel):
     expires_at: datetime
     account_email: str | None = None
     error_message: str | None = None
+
+
+class GoogleCalendarOAuthStartRequest(BaseModel):
+    client_id: str
+    client_secret: str | None = None
+    login_hint: str | None = None
+
+
+class GoogleCalendarOAuthStartResponse(BaseModel):
+    auth_session_id: str
+    authorize_url: str
+    redirect_uri: str
+    expires_at: datetime
+
+
+class GoogleCalendarOAuthFinishRequest(BaseModel):
+    code: str
+
+
+class GoogleCalendarOAuthSessionStatus(BaseModel):
+    auth_session_id: str
+    status: Literal["pending_user", "connected", "error"]
+    authorize_url: str
+    redirect_uri: str
+    expires_at: datetime
+    account_email: str | None = None
+    error_message: str | None = None

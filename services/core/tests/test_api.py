@@ -6,7 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
 from threading import Barrier
-from urllib.parse import parse_qsl
+from urllib.parse import parse_qsl, unquote
 
 import httpx
 from fastapi.testclient import TestClient
@@ -191,6 +191,161 @@ def install_gmail_mock_transport(monkeypatch) -> None:
         "app.connectors.service._gmail_http_client",
         lambda timeout=20.0: httpx.Client(transport=httpx.MockTransport(handler), timeout=timeout),
     )
+
+
+def install_google_calendar_mock_transport(monkeypatch) -> dict[str, list[dict[str, object]]]:
+    state: dict[str, list[dict[str, object]]] = {
+        "insert_payloads": [],
+        "deleted_events": [],
+    }
+    calendars = [
+        {
+            "id": "owner@example.com",
+            "summary": "owner@example.com",
+            "primary": True,
+            "accessRole": "owner",
+        },
+        {
+            "id": "alpha",
+            "summary": "Alpha",
+            "primary": False,
+            "accessRole": "owner",
+        },
+        {
+            "id": "team@group.calendar.google.com",
+            "summary": "Team",
+            "primary": False,
+            "accessRole": "writer",
+        },
+    ]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        auth_header = request.headers.get("Authorization")
+
+        if request.method == "POST" and request.url.host == "oauth2.googleapis.com":
+            form = dict(parse_qsl(request.content.decode()))
+            grant_type = form.get("grant_type")
+            if grant_type == "authorization_code":
+                assert form.get("code") == "auth-code-1"
+                assert form.get("client_id") == "gcal-client-id"
+                return httpx.Response(
+                    200,
+                    json={
+                        "access_token": "ya29.gcal-access",
+                        "refresh_token": "1//gcal-refresh",
+                        "expires_in": 3600,
+                        "scope": (
+                            "https://www.googleapis.com/auth/calendar.readonly "
+                            "https://www.googleapis.com/auth/calendar.events"
+                        ),
+                        "token_type": "Bearer",
+                    },
+                    request=request,
+                )
+            if grant_type == "refresh_token":
+                return httpx.Response(
+                    200,
+                    json={
+                        "access_token": "ya29.gcal-refreshed",
+                        "expires_in": 3600,
+                        "scope": (
+                            "https://www.googleapis.com/auth/calendar.readonly "
+                            "https://www.googleapis.com/auth/calendar.events"
+                        ),
+                        "token_type": "Bearer",
+                    },
+                    request=request,
+                )
+
+        if request.method == "GET" and path == "/calendar/v3/users/me/calendarList":
+            assert auth_header in {
+                "Bearer ya29.gcal-access",
+                "Bearer ya29.gcal-refreshed",
+            }
+            return httpx.Response(200, json={"items": calendars}, request=request)
+
+        if "/calendar/v3/calendars/" in path and "/events" in path:
+            encoded = path.split("/calendar/v3/calendars/", 1)[1]
+            calendar_segment, event_suffix = encoded.split("/events", 1)
+            calendar_id = unquote(calendar_segment)
+
+            if request.method == "GET" and event_suffix == "":
+                if calendar_id == "alpha":
+                    return httpx.Response(
+                        200,
+                        json={
+                            "items": [
+                                {
+                                    "id": "evt-1",
+                                    "summary": "Alpha sync review",
+                                    "description": "Imported from the live alpha calendar.",
+                                    "status": "confirmed",
+                                    "etag": "\"etag-alpha-1\"",
+                                    "htmlLink": "https://calendar.google.com/calendar/u/0/r/eventedit/evt-1",
+                                    "start": {"dateTime": "2026-07-08T10:00:00-07:00"},
+                                    "end": {"dateTime": "2026-07-08T11:00:00-07:00"},
+                                }
+                            ]
+                        },
+                        request=request,
+                    )
+                return httpx.Response(200, json={"items": []}, request=request)
+
+            if request.method == "POST" and event_suffix == "":
+                payload = json.loads(request.content.decode() or "{}")
+                state["insert_payloads"].append(
+                    {"calendar_id": calendar_id, "payload": payload}
+                )
+                return httpx.Response(
+                    200,
+                    json={
+                        "id": "live-evt-123",
+                        "etag": "\"etag-live-123\"",
+                        "htmlLink": (
+                            "https://calendar.google.com/calendar/u/0/r/eventedit/live-evt-123"
+                        ),
+                    },
+                    request=request,
+                )
+
+            if request.method == "DELETE" and event_suffix.startswith("/"):
+                event_id = unquote(event_suffix.removeprefix("/"))
+                state["deleted_events"].append(
+                    {"calendar_id": calendar_id, "event_id": event_id}
+                )
+                return httpx.Response(204, request=request)
+
+        raise AssertionError(
+            f"Unexpected Google Calendar mock request: {request.method} {request.url}"
+        )
+
+    monkeypatch.setattr(
+        "app.connectors.service._google_calendar_http_client",
+        lambda timeout=20.0: httpx.Client(transport=httpx.MockTransport(handler), timeout=timeout),
+    )
+    return state
+
+
+def connect_google_calendar_oauth(client: TestClient) -> str:
+    start = client.post(
+        "/connectors/google-calendar/oauth/start",
+        json={
+            "client_id": "gcal-client-id",
+            "client_secret": "gcal-client-secret",
+            "login_hint": "owner@example.com",
+        },
+    )
+    assert start.status_code == 200
+    session_id = start.json()["auth_session_id"]
+    finish = client.post(
+        f"/connectors/google-calendar/oauth/sessions/{session_id}/finish",
+        json={"code": "auth-code-1"},
+    )
+    assert finish.status_code == 200
+    assert finish.json()["auth_state"] == "oauth_connected"
+    assert finish.json()["account_email"] == "owner@example.com"
+    return session_id
 
 
 def test_health_and_version() -> None:
@@ -1023,6 +1178,240 @@ def test_gmail_oauth_disconnect_removes_stored_secret(monkeypatch) -> None:
     ).json()["value_json"]
     assert secret_ref_after is None
     assert store.get(SecretReference(**secret_ref_payload)) is None
+
+
+def test_google_calendar_oauth_start_exposes_session_status_and_callback() -> None:
+    reset_db()
+    client = TestClient(app)
+
+    response = client.post(
+        "/connectors/google-calendar/oauth/start",
+        json={
+            "client_id": "gcal-client-id",
+            "login_hint": "owner@example.com",
+        },
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["redirect_uri"] == "http://testserver/connectors/google-calendar/oauth/callback"
+    assert "accounts.google.com" in payload["authorize_url"]
+
+    status = client.get(f"/connectors/google-calendar/oauth/sessions/{payload['auth_session_id']}")
+    assert status.status_code == 200
+    assert status.json()["status"] == "pending_user"
+    assert status.json()["authorize_url"] == payload["authorize_url"]
+
+    oauth_client_id = client.get("/settings/sources.google_calendar.primary.oauth_client_id")
+    assert oauth_client_id.status_code == 200
+    assert oauth_client_id.json()["value_json"] == "gcal-client-id"
+
+
+def test_google_calendar_oauth_finish_populates_settings_and_live_sync_imports_locked_event(
+    monkeypatch,
+) -> None:
+    reset_db()
+    install_google_calendar_mock_transport(monkeypatch)
+    client = TestClient(app)
+
+    session_id = connect_google_calendar_oauth(client)
+
+    session_status = client.get(f"/connectors/google-calendar/oauth/sessions/{session_id}")
+    assert session_status.status_code == 200
+    assert session_status.json()["status"] == "connected"
+    assert session_status.json()["account_email"] == "owner@example.com"
+
+    secret_ref_response = client.get("/settings/sources.google_calendar.primary.secret_ref")
+    assert secret_ref_response.status_code == 200
+    secret_ref = secret_ref_response.json()["value_json"]
+    assert secret_ref["backend"] == "memory"
+    assert "access_token" not in json.dumps(secret_ref)
+
+    logs_snapshot = json.dumps(client.get("/logs").json())
+    assert "ya29.gcal-access" not in logs_snapshot
+    assert "1//gcal-refresh" not in logs_snapshot
+
+    available_calendars = client.get(
+        "/settings/sources.google_calendar.primary.available_calendars"
+    ).json()["value_json"]
+    assert [item["id"] for item in available_calendars] == [
+        "owner@example.com",
+        "alpha",
+        "team@group.calendar.google.com",
+    ]
+    assert (
+        client.get("/settings/sources.google_calendar.primary.read_calendars").json()["value_json"]
+        == ["owner@example.com"]
+    )
+    assert (
+        client.get("/settings/sources.google_calendar.primary.default_write_calendar").json()[
+            "value_json"
+        ]
+        == "owner@example.com"
+    )
+
+    client.patch(
+        "/settings/sources.google_calendar.primary.read_calendars",
+        json={"value_json": ["alpha"]},
+    )
+    client.patch("/settings/calendar.auto_import_calendar_items", json={"value_json": True})
+
+    sync = client.post("/connectors/instances/google_calendar:primary/sync-now")
+    assert sync.status_code == 200
+    assert sync.json()["outcome"] == "success"
+    assert "Imported 1 new Google Calendar events" in sync.json()["message"]
+
+    inputs = [
+        item
+        for item in client.get("/inputs").json()
+        if item["source"]["connector_id"] == "google_calendar"
+    ]
+    assert len(inputs) == 1
+    assert inputs[0]["source"]["provider_event_id"] == "evt-1"
+    assert inputs[0]["source"]["calendar_id"] == "alpha"
+
+    work_items = [
+        item for item in client.get("/work-items").json() if item["provenance"].get("source") == "google_calendar_sync"
+    ]
+    assert len(work_items) == 1
+    event = work_items[0]
+    assert event["kind"] == "event"
+    assert event["locked"] is True
+    assert event["title"] == "Alpha sync review"
+    assert event["payload"]["external_calendar"]["external_event_id"] == "evt-1"
+    assert event["traceability"]["source_label"] == "Google Calendar / alpha"
+
+    drafts = client.get("/drafts?status=pending_review").json()
+    assert all(draft["traceability"].get("provider_event_id") != "evt-1" for draft in drafts)
+
+
+def test_google_calendar_oauth_live_sync_auto_import_off_creates_review_draft(
+    monkeypatch,
+) -> None:
+    reset_db()
+    install_google_calendar_mock_transport(monkeypatch)
+    client = TestClient(app)
+
+    connect_google_calendar_oauth(client)
+    client.patch(
+        "/settings/sources.google_calendar.primary.read_calendars",
+        json={"value_json": ["alpha"]},
+    )
+    client.patch("/settings/calendar.auto_import_calendar_items", json={"value_json": False})
+
+    sync = client.post("/connectors/instances/google_calendar:primary/sync-now")
+    assert sync.status_code == 200
+    assert sync.json()["outcome"] == "success"
+    assert "Created 1 Google Calendar Inbox drafts" in sync.json()["message"]
+
+    work_items = [
+        item for item in client.get("/work-items").json() if item["provenance"].get("source") == "google_calendar_sync"
+    ]
+    assert work_items == []
+
+    drafts = client.get("/drafts?status=pending_review").json()
+    google_calendar_drafts = [
+        draft for draft in drafts if draft["traceability"].get("provider_event_id") == "evt-1"
+    ]
+    assert len(google_calendar_drafts) == 1
+    draft = google_calendar_drafts[0]
+    assert draft["candidate_kind"] == "event"
+    assert draft["title"]["value"] == "Alpha sync review"
+    assert draft["traceability"]["calendar_id"] == "alpha"
+    assert draft["traceability"]["source_label"] == "Google Calendar / alpha"
+    assert draft["evidence"][0]["deep_link"]
+
+
+def test_google_calendar_live_publish_and_unpublish_calls_provider(monkeypatch) -> None:
+    reset_db()
+    calendar_state = install_google_calendar_mock_transport(monkeypatch)
+    client = TestClient(app)
+
+    connect_google_calendar_oauth(client)
+    client.patch(
+        "/settings/sources.google_calendar.primary.default_write_calendar",
+        json={"value_json": "team@group.calendar.google.com"},
+    )
+
+    input_response = client.post(
+        "/inputs/manual",
+        json={
+            "raw_text": "Please block 2 hours tomorrow morning for roadmap cleanup.",
+            "source_label": "Publish Flow Live",
+            "language": "en-US",
+        },
+    )
+    input_id = input_response.json()["input_id"]
+    draft = client.post(f"/inputs/{input_id}/analyze").json()
+    work_item = client.post(
+        f"/drafts/{draft['draft_id']}/confirm",
+        json={"kind": "task", "title": "Roadmap cleanup", "estimated_duration_min": 120},
+    ).json()
+    option = client.post(f"/work-items/{work_item['id']}/schedule-options").json()[0]
+    block = client.post(f"/work-items/{work_item['id']}/schedule", json=option).json()
+
+    publish_response = client.post(f"/schedule-blocks/{block['id']}/publish")
+    assert publish_response.status_code == 200
+    published = publish_response.json()
+    assert published["payload"]["external_calendar"]["provider"] == "google_calendar"
+    assert published["payload"]["external_calendar"]["mode"] == "oauth_live"
+    assert published["payload"]["external_calendar"]["external_event_id"] == "live-evt-123"
+    assert (
+        published["payload"]["external_calendar"]["calendar_id"]
+        == "team@group.calendar.google.com"
+    )
+    assert published["payload"]["external_calendar"]["account_email"] == "owner@example.com"
+
+    assert len(calendar_state["insert_payloads"]) == 1
+    insert = calendar_state["insert_payloads"][0]
+    assert insert["calendar_id"] == "team@group.calendar.google.com"
+    assert insert["payload"]["summary"] == "Roadmap cleanup"
+    assert insert["payload"]["start"]["dateTime"]
+    assert insert["payload"]["end"]["dateTime"]
+
+    unpublish_response = client.post(f"/schedule-blocks/{block['id']}/unpublish")
+    assert unpublish_response.status_code == 200
+    assert unpublish_response.json()["payload"] == {"parent_kind": "task"}
+    assert calendar_state["deleted_events"] == [
+        {
+            "calendar_id": "team@group.calendar.google.com",
+            "event_id": "live-evt-123",
+        }
+    ]
+
+
+def test_google_calendar_oauth_disconnect_removes_stored_secret(monkeypatch) -> None:
+    reset_db()
+    install_google_calendar_mock_transport(monkeypatch)
+    client = TestClient(app)
+
+    connect_google_calendar_oauth(client)
+
+    secret_ref_payload = client.get(
+        "/settings/sources.google_calendar.primary.secret_ref"
+    ).json()["value_json"]
+    store = get_secret_store()
+    raw_secret = store.get(SecretReference(**secret_ref_payload))
+    assert raw_secret is not None
+    assert client.get("/settings/sources.google_calendar.primary.available_calendars").json()[
+        "value_json"
+    ]
+
+    disconnect = client.post("/connectors/google-calendar/disconnect")
+    assert disconnect.status_code == 200
+    assert disconnect.json()["auth_state"] == "disconnected"
+
+    secret_ref_after = client.get(
+        "/settings/sources.google_calendar.primary.secret_ref"
+    ).json()["value_json"]
+    available_after = client.get(
+        "/settings/sources.google_calendar.primary.available_calendars"
+    ).json()["value_json"]
+    assert secret_ref_after is None
+    assert available_after == []
+    assert store.get(SecretReference(**secret_ref_payload)) is None
+
+    publish_after_disconnect = client.post("/schedule-blocks/missing/publish")
+    assert publish_after_disconnect.status_code == 404
 
 
 def test_connector_bootstrap_is_stable_under_parallel_sessions() -> None:

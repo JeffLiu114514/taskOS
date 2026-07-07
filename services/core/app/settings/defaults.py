@@ -42,6 +42,9 @@ DEFAULT_SETTINGS: dict[str, object] = {
     "sources.gmail.personal.auto_generate_drafts": True,
     "sources.google_calendar.primary.auth_state": "disconnected",
     "sources.google_calendar.primary.account_email": "",
+    "sources.google_calendar.primary.oauth_client_id": "",
+    "sources.google_calendar.primary.secret_ref": None,
+    "sources.google_calendar.primary.available_calendars": [],
     "sources.google_calendar.primary.read_calendars": ["primary"],
     "sources.google_calendar.primary.default_write_calendar": "primary",
 }

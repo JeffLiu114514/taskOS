@@ -139,6 +139,29 @@ export type GmailOAuthSessionStatus = {
   error_message: string | null;
 };
 
+export type GoogleCalendarOAuthStartRequest = {
+  client_id: string;
+  client_secret?: string | null;
+  login_hint?: string | null;
+};
+
+export type GoogleCalendarOAuthStartResponse = {
+  auth_session_id: string;
+  authorize_url: string;
+  redirect_uri: string;
+  expires_at: string;
+};
+
+export type GoogleCalendarOAuthSessionStatus = {
+  auth_session_id: string;
+  status: "pending_user" | "connected" | "error";
+  authorize_url: string;
+  redirect_uri: string;
+  expires_at: string;
+  account_email: string | null;
+  error_message: string | null;
+};
+
 export type ModelStageStatus = {
   stage: string;
   model_name: string;
@@ -354,6 +377,15 @@ export const api = {
     request<ConnectorConnectionResult>("/connectors/gmail/disconnect", {
       method: "POST",
     }),
+  startGoogleCalendarOAuth: (payload: GoogleCalendarOAuthStartRequest) =>
+    request<GoogleCalendarOAuthStartResponse>("/connectors/google-calendar/oauth/start", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  getGoogleCalendarOAuthSession: (sessionId: string) =>
+    request<GoogleCalendarOAuthSessionStatus>(
+      `/connectors/google-calendar/oauth/sessions/${encodeURIComponent(sessionId)}`,
+    ),
   connectGoogleCalendar: (account_email?: string) =>
     request<ConnectorConnectionResult>("/connectors/google-calendar/connect", {
       method: "POST",

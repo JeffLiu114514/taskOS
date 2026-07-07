@@ -4,6 +4,7 @@ import {
   api,
   type ConnectorInstance,
   type GmailOAuthSessionStatus,
+  type GoogleCalendarOAuthSessionStatus,
   type HelpTooltipEntry,
 } from "../api/client";
 import { useI18n } from "../i18n";
@@ -520,7 +521,7 @@ function SourceDetailPanel({
             disabled={authPending}
             onClick={() => onAuthAction("connect")}
           >
-            {t("controlCenter.connectGoogleCalendar")}
+            {t("controlCenter.connectLocalStub")}
           </button>
         )}
       </div>
@@ -528,14 +529,23 @@ function SourceDetailPanel({
         {instance.connector_id === "manual"
           ? t("controlCenter.manualSourceNote")
           : authState.status === "oauth_connected"
-            ? t("controlCenter.liveOauthConnectedNote")
-          : authState.status === "stub_connected"
-            ? t("controlCenter.localStubConnectedNote")
-            : t("controlCenter.localStubDisconnectedNote")}
+            ? isGoogleCalendar
+              ? t("controlCenter.liveCalendarOauthConnectedNote")
+              : t("controlCenter.liveOauthConnectedNote")
+            : authState.status === "stub_connected"
+              ? t("controlCenter.localStubConnectedNote")
+              : t("controlCenter.localStubDisconnectedNote")}
       </p>
       {instance.last_error ? <p className="error-text">{instance.last_error}</p> : null}
       {isGmail && sourcePrefix ? (
         <GmailOAuthPanel
+          sourcePrefix={sourcePrefix}
+          settingsMap={settingsMap}
+          authState={authState}
+        />
+      ) : null}
+      {isGoogleCalendar && sourcePrefix ? (
+        <GoogleCalendarOAuthPanel
           sourcePrefix={sourcePrefix}
           settingsMap={settingsMap}
           authState={authState}
@@ -787,6 +797,200 @@ function GmailOAuthPanel({
   );
 }
 
+function GoogleCalendarOAuthPanel({
+  sourcePrefix,
+  settingsMap,
+  authState,
+}: {
+  sourcePrefix: string;
+  settingsMap: Map<string, unknown>;
+  authState: SourceAuthState;
+}) {
+  const { t } = useI18n();
+  const queryClient = useQueryClient();
+  const [clientId, setClientId] = useState(
+    String(settingsMap.get(`${sourcePrefix}.oauth_client_id`) ?? ""),
+  );
+  const [clientSecret, setClientSecret] = useState("");
+  const [loginHint, setLoginHint] = useState(authState.accountEmail ?? "");
+  const [sessionSnapshot, setSessionSnapshot] = useState<GoogleCalendarOAuthSessionStatus | null>(
+    null,
+  );
+
+  useEffect(() => {
+    setClientId(String(settingsMap.get(`${sourcePrefix}.oauth_client_id`) ?? ""));
+  }, [settingsMap, sourcePrefix]);
+
+  useEffect(() => {
+    setLoginHint((current) => current || authState.accountEmail || "");
+  }, [authState.accountEmail]);
+
+  const availableCalendars = useMemo(() => {
+    const raw = settingsMap.get(`${sourcePrefix}.available_calendars`);
+    if (!Array.isArray(raw)) return [];
+    return raw
+      .filter(
+        (item): item is Record<string, unknown> =>
+          Boolean(item) && typeof item === "object",
+      )
+      .map((item) => ({
+        id: String(item.id ?? ""),
+        summary: String(item.summary ?? item.id ?? ""),
+        primary: Boolean(item.primary),
+      }))
+      .filter((item) => item.id);
+  }, [settingsMap, sourcePrefix]);
+
+  const startMutation = useMutation({
+    mutationFn: () =>
+      api.startGoogleCalendarOAuth({
+        client_id: clientId.trim(),
+        client_secret: clientSecret.trim() || undefined,
+        login_hint: loginHint.trim() || undefined,
+      }),
+    onSuccess: async (payload) => {
+      setClientSecret("");
+      setSessionSnapshot({
+        auth_session_id: payload.auth_session_id,
+        status: "pending_user",
+        authorize_url: payload.authorize_url,
+        redirect_uri: payload.redirect_uri,
+        expires_at: payload.expires_at,
+        account_email: null,
+        error_message: null,
+      });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["settings"] }),
+        queryClient.invalidateQueries({ queryKey: ["logs"] }),
+      ]);
+    },
+  });
+
+  const sessionStatusQuery = useQuery({
+    queryKey: ["connectors", "google-calendar", "oauth-session", sessionSnapshot?.auth_session_id],
+    queryFn: () => api.getGoogleCalendarOAuthSession(sessionSnapshot!.auth_session_id),
+    enabled: Boolean(sessionSnapshot?.auth_session_id),
+    refetchInterval: (query) =>
+      query.state.data?.status === "pending_user" || !query.state.data ? 2000 : false,
+  });
+
+  useEffect(() => {
+    if (sessionStatusQuery.data?.status !== "connected") return;
+    void Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["settings"] }),
+      queryClient.invalidateQueries({ queryKey: ["connectors", "instances"] }),
+      queryClient.invalidateQueries({ queryKey: ["connectors", "status"] }),
+      queryClient.invalidateQueries({ queryKey: ["logs"] }),
+    ]);
+  }, [queryClient, sessionStatusQuery.data?.status]);
+
+  const session = sessionStatusQuery.data ?? sessionSnapshot;
+  const sessionError = startMutation.error instanceof Error ? startMutation.error.message : null;
+
+  return (
+    <div className="settings-action-card gmail-oauth-card google-calendar-oauth-card">
+      <div className="source-header">
+        <div className="compact-stack">
+          <strong>{t("controlCenter.googleCalendarLiveOAuth")}</strong>
+          <span className="muted-text">
+            {authState.status === "oauth_connected"
+              ? t("controlCenter.calendarOauthConnectedHelp")
+              : t("controlCenter.calendarOauthSetupHelp")}
+          </span>
+        </div>
+        <span className={`status-pill ${getOauthSessionPillClass(session?.status)}`}>
+          {formatGoogleCalendarOauthSessionStatus(session?.status, t)}
+        </span>
+      </div>
+      <div className="gmail-oauth-grid">
+        <label className="field">
+          <span>{t("controlCenter.oauthClientId")}</span>
+          <input
+            aria-label={t("controlCenter.oauthClientId")}
+            value={clientId}
+            onChange={(event) => setClientId(event.target.value)}
+          />
+        </label>
+        <label className="field">
+          <span>{t("controlCenter.oauthClientSecret")}</span>
+          <input
+            aria-label={t("controlCenter.oauthClientSecret")}
+            type="password"
+            value={clientSecret}
+            onChange={(event) => setClientSecret(event.target.value)}
+          />
+        </label>
+        <label className="field gmail-oauth-login-hint">
+          <span>{t("controlCenter.oauthLoginHint")}</span>
+          <input
+            aria-label={t("controlCenter.oauthLoginHint")}
+            value={loginHint}
+            onChange={(event) => setLoginHint(event.target.value)}
+          />
+        </label>
+      </div>
+      {sessionError ? <p className="error-text">{sessionError}</p> : null}
+      {session?.error_message ? <p className="error-text">{session.error_message}</p> : null}
+      <div className="button-row">
+        <button
+          type="button"
+          className="primary-button"
+          disabled={startMutation.isPending || !clientId.trim()}
+          onClick={() => startMutation.mutate()}
+        >
+          {t("controlCenter.startOauth")}
+        </button>
+        {session ? (
+          <a
+            className="text-button gmail-oauth-link"
+            href={session.authorize_url}
+            rel="noreferrer"
+            target="_blank"
+          >
+            {t("controlCenter.openGoogleSignIn")}
+          </a>
+        ) : null}
+        {session ? (
+          <button
+            type="button"
+            className="text-button"
+            disabled={sessionStatusQuery.isFetching}
+            onClick={() => sessionStatusQuery.refetch()}
+          >
+            {t("controlCenter.checkOauthStatus")}
+          </button>
+        ) : null}
+      </div>
+      {session ? (
+        <div className="gmail-oauth-meta">
+          <div>
+            <span className="muted-text">{t("controlCenter.oauthRedirectUri")}</span>
+            <strong>{session.redirect_uri}</strong>
+          </div>
+          <div>
+            <span className="muted-text">{t("controlCenter.oauthExpiresAt")}</span>
+            <strong>{new Date(session.expires_at).toLocaleString()}</strong>
+          </div>
+        </div>
+      ) : null}
+      {availableCalendars.length ? (
+        <div className="gmail-oauth-meta">
+          <div>
+            <span className="muted-text">{t("controlCenter.availableCalendars")}</span>
+            <strong>
+              {availableCalendars
+                .map((calendar) =>
+                  calendar.primary ? `${calendar.summary} (${calendar.id}, primary)` : `${calendar.summary} (${calendar.id})`,
+                )
+                .join(", ")}
+            </strong>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 function SourceTextSettingRow({
   label,
   settingKey,
@@ -953,6 +1157,15 @@ function getAuthStatusPillClass(status: SourceAuthState["status"]) {
 
 function formatOauthSessionStatus(
   status: GmailOAuthSessionStatus["status"] | undefined,
+  t: (key: string) => string,
+) {
+  if (status === "connected") return t("controlCenter.oauthStatusConnected");
+  if (status === "error") return t("controlCenter.oauthStatusError");
+  return t("controlCenter.oauthStatusPending");
+}
+
+function formatGoogleCalendarOauthSessionStatus(
+  status: GoogleCalendarOAuthSessionStatus["status"] | undefined,
   t: (key: string) => string,
 ) {
   if (status === "connected") return t("controlCenter.oauthStatusConnected");
