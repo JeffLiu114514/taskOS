@@ -490,3 +490,53 @@ pre {
   background: #fee2e2;
   color: #b91c1c;
 }
+
+
+.models-header-meta {
+  align-items: flex-end;
+}
+
+.model-stage-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.model-stage-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(180px, 220px);
+  gap: 12px;
+  align-items: start;
+  padding-top: 12px;
+  border-top: 1px solid #dbe3ef;
+}
+
+.model-stage-meta {
+  align-items: flex-end;
+  text-align: right;
+}
+
+.model-setting-row {
+  padding: 0;
+  border-bottom: 0;
+}
+
+.setting-input-stack {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.setting-input-stack .text-button {
+  white-space: nowrap;
+}
+
+@media (max-width: 1200px) {
+  .model-stage-row,
+  .setting-input-stack,
+  .models-header-meta {
+    grid-template-columns: 1fr;
+    align-items: stretch;
+    text-align: left;
+  }
+}

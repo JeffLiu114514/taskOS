@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from app.core.config import settings
 
 DEFAULT_SETTINGS: dict[str, object] = {
     "automation.auto_generate_drafts": True,
@@ -14,6 +15,12 @@ DEFAULT_SETTINGS: dict[str, object] = {
     "language.fixed_agent_language": "zh-CN",
     "language.task_title_language": "source_language",
     "models.active_preset": "local_cheap",
+    "models.provider_backend": "mock",
+    "models.ollama_base_url": settings.ollama_base_url,
+    "models.manual_candidate_detection_model": "qwen3:4b",
+    "models.manual_work_item_extraction_model": "qwen3:4b",
+    "models.manual_rule_compiler_model": "qwen3:8b",
+    "models.manual_schedule_explanation_model": "qwen3:4b",
     "calendar.auto_import_calendar_items": True,
     "calendar.external_events_locked_by_default": True,
     "calendar.default_deadline_time": "18:00",

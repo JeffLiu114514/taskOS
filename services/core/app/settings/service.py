@@ -22,7 +22,17 @@ def ensure_default_settings(db: Session) -> None:
 def list_settings(db: Session) -> list[SettingRecord]:
     ensure_default_settings(db)
     rows = db.query(SettingModel).order_by(SettingModel.key.asc()).all()
-    return [SettingRecord(key=row.key, value_json=row.value_json, updated_at=row.updated_at) for row in rows]
+    return [
+        SettingRecord(key=row.key, value_json=row.value_json, updated_at=row.updated_at)
+        for row in rows
+    ]
+
+
+def get_settings_map(db: Session, *, prefix: str | None = None) -> dict[str, object]:
+    items = list_settings(db)
+    if prefix is not None:
+        items = [item for item in items if item.key.startswith(prefix)]
+    return {item.key: item.value_json for item in items}
 
 
 def get_settings_meta() -> SettingsMeta:

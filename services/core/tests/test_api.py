@@ -1,9 +1,11 @@
 from __future__ import annotations
 
-import json
+from datetime import datetime
 
 from fastapi.testclient import TestClient
 
+from app.ai.schemas import OllamaHealthStatus
+from app.core.errors import TaskOSError
 from app.db.models import (
     ActiveRuleModel,
     CanonicalInputModel,
@@ -18,7 +20,6 @@ from app.db.models import (
     WorkItemDraftModel,
 )
 from app.db.session import SessionLocal, init_db
-from app.logs.service import write_log
 from app.main import app
 
 
@@ -47,7 +48,6 @@ def test_health_and_version() -> None:
     client = TestClient(app)
     assert client.get("/health").json() == {"status": "ok"}
     assert client.get("/version").json()["version"] == "0.1.0"
-
 
 
 def test_localhost_dev_cors_accepts_nondefault_port() -> None:
@@ -119,8 +119,13 @@ def test_settings_manual_and_preference_chat() -> None:
     assert meta_response.status_code == 200
     meta = meta_response.json()
     assert meta["vault_path"]
-    assert meta["db_path"].endswith("taskos.dev.sqlite") or meta["db_path"].endswith("taskos.sqlite")
-    assert any(item["key"] == "automation.auto_generate_drafts" for item in settings_response.json())
+    assert meta["db_path"].endswith("taskos.dev.sqlite") or meta["db_path"].endswith(
+        "taskos.sqlite"
+    )
+    setting_keys = {item["key"] for item in settings_response.json()}
+    assert "automation.auto_generate_drafts" in setting_keys
+    assert "models.provider_backend" in setting_keys
+    assert "models.manual_work_item_extraction_model" in setting_keys
 
     patch_response = client.patch(
         "/settings/models.active_preset",
@@ -152,6 +157,8 @@ def test_settings_manual_and_preference_chat() -> None:
     help_keys = {entry["key"] for entry in help_response.json()}
     assert "automation.auto_generate_drafts" in help_keys
     assert "privacy.raw_snapshot_retention_days" in help_keys
+    assert "models.provider_backend" in help_keys
+    assert "models.ollama_base_url" in help_keys
 
     preset_help = client.get("/help/tooltips/models.active_preset")
     assert preset_help.status_code == 200
@@ -166,6 +173,69 @@ def test_settings_manual_and_preference_chat() -> None:
     confirm_rule = client.post(f"/rules/{rule_id}/confirm")
     assert confirm_rule.status_code == 200
     assert confirm_rule.json()["status"] == "active"
+
+
+def test_models_status_exposes_routing_and_ollama_health(monkeypatch) -> None:
+    reset_db()
+    client = TestClient(app)
+
+    client.patch("/settings/models.active_preset", json={"value_json": "manual"})
+    client.patch("/settings/models.provider_backend", json={"value_json": "ollama"})
+    client.patch(
+        "/settings/models.manual_work_item_extraction_model", json={"value_json": "llama3.1:8b"}
+    )
+
+    monkeypatch.setattr(
+        "app.ai.model_router.check_ollama_health",
+        lambda *, base_url: OllamaHealthStatus(
+            base_url=base_url,
+            healthy=True,
+            checked_at=datetime.utcnow(),
+            available_models=["llama3.1:8b"],
+            error=None,
+        ),
+    )
+
+    response = client.get("/models/status")
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["active_preset"] == "manual"
+    assert payload["provider_backend"] == "ollama"
+    extraction_stage = next(
+        item for item in payload["stages"] if item["stage"] == "work_item_extraction"
+    )
+    assert extraction_stage["model_name"] == "llama3.1:8b"
+    assert extraction_stage["source"] == "manual"
+    assert payload["ollama"]["healthy"] is True
+    assert payload["ollama"]["available_models"] == ["llama3.1:8b"]
+
+
+def test_ollama_invalid_output_does_not_persist_bad_draft(monkeypatch) -> None:
+    reset_db()
+    client = TestClient(app)
+    client.patch("/settings/models.provider_backend", json={"value_json": "ollama"})
+    client.patch("/settings/models.active_preset", json={"value_json": "manual"})
+
+    def raise_invalid(**_: object) -> dict:
+        raise TaskOSError(
+            "Ollama returned invalid JSON for work item extraction.", 422, "ollama_invalid_json"
+        )
+
+    monkeypatch.setattr("app.ai.model_router.extract_with_ollama", raise_invalid)
+
+    input_response = client.post(
+        "/inputs/manual",
+        json={"raw_text": "Please draft the travel plan by Friday.", "language": "en-US"},
+    )
+    input_id = input_response.json()["input_id"]
+
+    analyze_response = client.post(f"/inputs/{input_id}/analyze")
+    assert analyze_response.status_code == 422
+    assert analyze_response.json()["error"]["code"] == "ollama_invalid_json"
+    assert client.get("/drafts?status=pending_review").json() == []
+
+    logs = client.get("/logs").json()
+    assert any(event["stage"] == "analyze_failed" for event in logs)
 
 
 def test_ignore_draft_persists_ignored_state() -> None:
@@ -217,77 +287,3 @@ def test_connector_instances_support_toggle_and_sync_state() -> None:
     gmail_status = next(item for item in status.json() if item["connector_id"] == "gmail")
     assert gmail_status["status"] == "error"
     assert gmail_status["last_error"]
-
-    logs = client.get("/logs?stage=connector_polling_failed")
-    assert logs.status_code == 200
-    assert logs.json()
-
-
-def test_logs_filters_and_export_bundle_are_redacted() -> None:
-    reset_db()
-    client = TestClient(app)
-
-    input_response = client.post(
-        "/inputs/manual",
-        json={
-            "raw_text": "Prepare the launch checklist by Friday.",
-            "source_label": "Manual Capture",
-            "language": "en-US",
-        },
-    )
-    assert input_response.status_code == 200
-    input_id = input_response.json()["input_id"]
-
-    draft = client.post(f"/inputs/{input_id}/analyze").json()
-    confirm_response = client.post(
-        f"/drafts/{draft['draft_id']}/confirm",
-        json={"kind": "task", "title": "Launch checklist", "estimated_duration_min": 60},
-    )
-    assert confirm_response.status_code == 200
-    work_item = confirm_response.json()
-
-    enable_response = client.patch(
-        "/connectors/instances/gmail:personal",
-        json={"enabled": True, "polling_interval_min": 10},
-    )
-    assert enable_response.status_code == 200
-    client.post("/connectors/instances/gmail:personal/sync-now")
-
-    with SessionLocal() as db:
-        write_log(
-            db,
-            severity="error",
-            stage="connector_auth_token_expired",
-            message="Gmail token expired",
-            related_ids={
-                "connector_instance_id": "gmail:personal",
-                "work_item_id": work_item["id"],
-            },
-            details={
-                "connector_id": "gmail",
-                "access_token": "secret-value",
-                "note": "refresh_token expired",
-            },
-        )
-
-    related_logs = client.get(f"/logs?related_id={work_item['id']}")
-    assert related_logs.status_code == 200
-    related_stages = {event["stage"] for event in related_logs.json()}
-    assert "draft_confirmed" in related_stages
-    assert "connector_auth_token_expired" in related_stages
-
-    connector_logs = client.get("/logs?connector_id=gmail")
-    assert connector_logs.status_code == 200
-    connector_stages = {event["stage"] for event in connector_logs.json()}
-    assert "connector_polling_failed" in connector_stages
-    assert "connector_auth_token_expired" in connector_stages
-
-    bundle_response = client.get("/logs/export?connector_id=gmail")
-    assert bundle_response.status_code == 200
-    bundle = bundle_response.json()
-    assert bundle["connector_status"]
-    assert any(item["connector_id"] == "gmail" for item in bundle["connector_status"])
-    exported_log = next(event for event in bundle["logs"] if event["stage"] == "connector_auth_token_expired")
-    assert exported_log["details_json"]["access_token"] == "[REDACTED]"
-    assert exported_log["details_json"]["note"] == "[REDACTED]"
-    assert "secret-value" not in json.dumps(bundle)

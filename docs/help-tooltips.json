@@ -191,6 +191,78 @@
         "en-US": "Selects the active model routing preset. The MVP defaults to mock extraction."
       },
       "related_manual_entry": "manual.models.choose_model_preset"
+    },
+    {
+      "key": "models.provider_backend",
+      "title": {
+        "zh-CN": "模型后端",
+        "en-US": "Model Backend"
+      },
+      "body": {
+        "zh-CN": "决定新的分析任务继续使用 mock 还是切到本地 Ollama。切到 Ollama 后，会按当前 preset 解析阶段模型。",
+        "en-US": "Controls whether new analysis jobs stay on mock extraction or switch to the local Ollama runtime. When Ollama is enabled, TaskOS resolves stage models from the current preset."
+      },
+      "related_manual_entry": "manual.models.choose_model_preset"
+    },
+    {
+      "key": "models.ollama_base_url",
+      "title": {
+        "zh-CN": "Ollama 地址",
+        "en-US": "Ollama Base URL"
+      },
+      "body": {
+        "zh-CN": "TaskOS 用这个 HTTP 地址连接本地 Ollama。默认地址是 http://127.0.0.1:11434。",
+        "en-US": "TaskOS uses this HTTP endpoint to reach your local Ollama runtime. The default is http://127.0.0.1:11434."
+      },
+      "related_manual_entry": "manual.models.choose_model_preset"
+    },
+    {
+      "key": "models.manual_candidate_detection_model",
+      "title": {
+        "zh-CN": "候选检测模型",
+        "en-US": "Candidate Detection Model"
+      },
+      "body": {
+        "zh-CN": "当 preset 为 Manual 时，这个模型负责判断输入里是否存在候选 task/event。",
+        "en-US": "When the preset is Manual, this model handles candidate task/event detection for new inputs."
+      },
+      "related_manual_entry": "manual.models.choose_model_preset"
+    },
+    {
+      "key": "models.manual_work_item_extraction_model",
+      "title": {
+        "zh-CN": "工作项抽取模型",
+        "en-US": "Work Item Extraction Model"
+      },
+      "body": {
+        "zh-CN": "当 preset 为 Manual 时，这个模型负责生成 Inbox 草稿字段。",
+        "en-US": "When the preset is Manual, this model generates the structured Inbox draft fields."
+      },
+      "related_manual_entry": "manual.models.choose_model_preset"
+    },
+    {
+      "key": "models.manual_rule_compiler_model",
+      "title": {
+        "zh-CN": "规则编译模型",
+        "en-US": "Rule Compiler Model"
+      },
+      "body": {
+        "zh-CN": "当 preset 为 Manual 时，这个模型负责把偏好对话编译成 rule draft。",
+        "en-US": "When the preset is Manual, this model compiles preference-chat messages into rule drafts."
+      },
+      "related_manual_entry": "manual.models.choose_model_preset"
+    },
+    {
+      "key": "models.manual_schedule_explanation_model",
+      "title": {
+        "zh-CN": "安排说明模型",
+        "en-US": "Schedule Explanation Model"
+      },
+      "body": {
+        "zh-CN": "当 preset 为 Manual 时，这个模型负责解释为什么某个安排选项被推荐。",
+        "en-US": "When the preset is Manual, this model explains why a scheduling option is recommended."
+      },
+      "related_manual_entry": "manual.models.choose_model_preset"
     }
   ]
 }

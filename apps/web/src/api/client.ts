@@ -109,6 +109,27 @@ export type ConnectorSyncResult = {
   message: string;
 };
 
+export type ModelStageStatus = {
+  stage: string;
+  model_name: string;
+  source: "preset" | "manual";
+};
+
+export type OllamaStatus = {
+  base_url: string;
+  healthy: boolean;
+  checked_at: string;
+  available_models: string[];
+  error: string | null;
+};
+
+export type ModelsStatus = {
+  active_preset: string;
+  provider_backend: "mock" | "ollama";
+  stages: ModelStageStatus[];
+  ollama: OllamaStatus;
+};
+
 export type LogFilters = {
   severity?: string;
   stage?: string;
@@ -208,6 +229,7 @@ export const api = {
     request<ConnectorSyncResult>(`/connectors/instances/${instanceId}/sync-now`, {
       method: "POST",
     }),
+  getModelStatus: () => request<ModelsStatus>("/models/status"),
   sendPreferenceMessage: (text: string) =>
     request<RuleDraft>("/preference-chat/messages", {
       method: "POST",

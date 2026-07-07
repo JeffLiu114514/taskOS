@@ -10,21 +10,26 @@ from app.api import (
     connectors,
     drafts,
     health,
-    help as help_api,
     inputs,
     logs,
     manual,
+    models,
     preference_chat,
     rules,
     schedule,
-    settings as settings_api,
     version,
     work_items,
 )
+from app.api import (
+    help as help_api,
+)
+from app.api import (
+    settings as settings_api,
+)
+from app.connectors.service import ensure_connector_instances
 from app.core.config import settings
 from app.core.errors import register_error_handlers
 from app.db.session import SessionLocal, init_db
-from app.connectors.service import ensure_connector_instances
 from app.manual.service import sync_manual_entries
 from app.settings.service import ensure_default_settings
 
@@ -76,4 +81,5 @@ app.include_router(schedule.router)
 app.include_router(preference_chat.router)
 app.include_router(rules.router)
 app.include_router(manual.router)
+app.include_router(models.router)
 app.include_router(connectors.router)

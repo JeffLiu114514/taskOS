@@ -125,3 +125,33 @@ test("logs drawer filters connector errors and opens related items", async ({ pa
     });
   }
 });
+
+
+
+test("control center models surface manual stage settings and ollama health", async ({ page, request }) => {
+  await request.patch(`${API_BASE}/settings/models.active_preset`, {
+    data: { value_json: "manual" },
+  });
+  await request.patch(`${API_BASE}/settings/models.provider_backend`, {
+    data: { value_json: "ollama" },
+  });
+
+  try {
+    await page.goto("/control-center");
+    await page.getByRole("button", { name: "模型" }).click();
+    await expect(page.getByText("手动阶段模型")).toBeVisible();
+    await expect(page.getByText("工作项抽取")).toBeVisible();
+    await page.getByRole("button", { name: "检查连接" }).click();
+    const ollamaCard = page.locator(".source-card").filter({ hasText: "Ollama 状态" }).first();
+    await expect(ollamaCard).toContainText("不可用");
+    await expect(ollamaCard).toContainText("Unable to reach Ollama");
+    await expect(ollamaCard).toContainText("http://127.0.0.1:11434");
+  } finally {
+    await request.patch(`${API_BASE}/settings/models.provider_backend`, {
+      data: { value_json: "mock" },
+    });
+    await request.patch(`${API_BASE}/settings/models.active_preset`, {
+      data: { value_json: "local_cheap" },
+    });
+  }
+});

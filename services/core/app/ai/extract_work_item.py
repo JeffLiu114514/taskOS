@@ -7,7 +7,7 @@ from app.core.errors import TaskOSError
 from app.db.models import CanonicalInputModel, WorkItemDraftModel
 from app.domain.schemas import WorkItemDraft
 from app.logs.service import write_log
-from app.settings.service import get_setting_value
+from app.settings.service import get_settings_map
 
 
 def analyze_input(db: Session, input_id: str) -> WorkItemDraft:
@@ -15,14 +15,27 @@ def analyze_input(db: Session, input_id: str) -> WorkItemDraft:
     if input_row is None:
         raise TaskOSError(f"Input not found: {input_id}", 404, "input_not_found")
 
-    content = input_row.payload_json["content"]
-    preset = str(get_setting_value(db, "models.active_preset"))
-    result = run_work_item_extraction(
-        input_id=input_id,
-        input_text=content["normalized_text"],
-        language_hint=content["language"],
-        preset=preset,
-    )
+    payload = input_row.payload_json
+    content = payload["content"]
+    source_label = str(payload["traceability"].get("source_label") or "Unknown Source")
+    try:
+        result = run_work_item_extraction(
+            input_id=input_id,
+            input_text=content["normalized_text"],
+            language_hint=content["language"],
+            source_label=source_label,
+            settings_map=get_settings_map(db, prefix="models."),
+        )
+    except TaskOSError as exc:
+        write_log(
+            db,
+            severity="error",
+            stage="analyze_failed",
+            message=exc.code,
+            related_ids={"input_id": input_id},
+            details={"source_label": source_label, "error": exc.message},
+        )
+        raise
     write_log(
         db,
         severity="info",

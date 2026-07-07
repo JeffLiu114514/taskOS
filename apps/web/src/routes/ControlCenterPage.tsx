@@ -1,9 +1,16 @@
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api/client";
 import { useI18n } from "../i18n";
 import { HelpTooltip } from "../components/help/HelpTooltip";
 import { indexTooltipRegistry } from "../help/tooltipRegistry";
+
+const MANUAL_STAGE_FIELDS = [
+  { stage: "candidate_detection", key: "models.manual_candidate_detection_model" },
+  { stage: "work_item_extraction", key: "models.manual_work_item_extraction_model" },
+  { stage: "rule_compiler", key: "models.manual_rule_compiler_model" },
+  { stage: "schedule_explanation", key: "models.manual_schedule_explanation_model" },
+] as const;
 
 export function ControlCenterPage() {
   const { t } = useI18n();
@@ -16,10 +23,18 @@ export function ControlCenterPage() {
   const activeRulesQuery = useQuery({ queryKey: ["rules"], queryFn: api.getActiveRules });
   const settingsQuery = useQuery({ queryKey: ["settings"], queryFn: api.getSettings });
   const helpQuery = useQuery({ queryKey: ["help", "tooltips"], queryFn: api.getHelpTooltips });
-  const presetMutation = useMutation({
-    mutationFn: (value: string) => api.patchSetting("models.active_preset", value),
+  const modelStatusQuery = useQuery({
+    queryKey: ["models", "status"],
+    queryFn: api.getModelStatus,
+    enabled: tab === "models",
+  });
+  const settingMutation = useMutation({
+    mutationFn: ({ key, value }: { key: string; value: unknown }) => api.patchSetting(key, value),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["settings"] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["settings"] }),
+        queryClient.invalidateQueries({ queryKey: ["models", "status"] }),
+      ]);
     },
   });
   const instanceMutation = useMutation({
@@ -42,11 +57,15 @@ export function ControlCenterPage() {
     },
   });
 
-  const modelPreset = settingsQuery.data?.find((item) => item.key === "models.active_preset")?.value_json as
-    | string
-    | undefined;
+  const settingsMap = useMemo(() => {
+    return new Map((settingsQuery.data ?? []).map((item) => [item.key, item.value_json]));
+  }, [settingsQuery.data]);
+  const modelPreset = (settingsMap.get("models.active_preset") as string | undefined) ?? "local_cheap";
+  const providerBackend = (settingsMap.get("models.provider_backend") as string | undefined) ?? "mock";
+  const ollamaBaseUrl = (settingsMap.get("models.ollama_base_url") as string | undefined) ?? "http://127.0.0.1:11434";
   const tooltips = indexTooltipRegistry(helpQuery.data ?? []);
   const sourceLoading = manifestsQuery.isPending || statusQuery.isPending || instancesQuery.isPending;
+  const modelsLoading = settingsQuery.isPending || helpQuery.isPending || modelStatusQuery.isPending;
 
   return (
     <div className="panel full-height">
@@ -173,11 +192,16 @@ export function ControlCenterPage() {
       ) : null}
       {tab === "models" ? (
         <div className="stack">
+          {modelsLoading ? <p className="muted-text">{t("controlCenter.loadingModels")}</p> : null}
           <div className="source-card">
             <div className="source-header">
               <div className="compact-stack">
                 <strong>{t("controlCenter.currentPreset")}</strong>
-                <span className="muted-text">{modelPreset ?? "local_cheap"}</span>
+                <span className="muted-text">{modelPreset}</span>
+              </div>
+              <div className="compact-stack models-header-meta">
+                <strong>{t("controlCenter.currentBackend")}</strong>
+                <span className="muted-text">{providerBackend}</span>
               </div>
             </div>
             <div className="setting-row">
@@ -190,20 +214,146 @@ export function ControlCenterPage() {
                   />
                 ) : null}
               </div>
-              <select value={modelPreset ?? "local_cheap"} onChange={(event) => presetMutation.mutate(event.target.value)}>
+              <select value={modelPreset} onChange={(event) => settingMutation.mutate({ key: "models.active_preset", value: event.target.value })}>
                 <option value="local_cheap">Local Cheap</option>
                 <option value="balanced">Balanced</option>
                 <option value="quality_first">Quality First</option>
                 <option value="manual">Manual</option>
               </select>
             </div>
+            <div className="setting-row">
+              <div className="setting-label">
+                <span>{t("controlCenter.providerBackend")}</span>
+                {tooltips["models.provider_backend"] ? (
+                  <HelpTooltip
+                    title={tooltips["models.provider_backend"].title}
+                    body={tooltips["models.provider_backend"].body}
+                  />
+                ) : null}
+              </div>
+              <select
+                value={providerBackend}
+                onChange={(event) => settingMutation.mutate({ key: "models.provider_backend", value: event.target.value })}
+              >
+                <option value="mock">{t("controlCenter.backendMock")}</option>
+                <option value="ollama">{t("controlCenter.backendOllama")}</option>
+              </select>
+            </div>
+            <p className="muted-text">
+              {providerBackend === "ollama" ? t("controlCenter.providerNoteOllama") : t("controlCenter.providerNoteMock")}
+            </p>
           </div>
-          <div className="source-card">
-            <strong>Ollama</strong>
-            <p className="muted-text">v0.1 path reserved. MVP keeps mock extraction as the default provider.</p>
-          </div>
+          {modelPreset === "manual" ? (
+            <section className="source-card">
+              <h4>{t("controlCenter.manualStageModels")}</h4>
+              <div className="model-stage-grid">
+                {MANUAL_STAGE_FIELDS.map((field) => (
+                  <ModelTextSettingRow
+                    key={field.key}
+                    label={formatStageLabel(field.stage, t)}
+                    value={String(settingsMap.get(field.key) ?? "")}
+                    tooltip={tooltips[field.key]}
+                    onSave={(value) => settingMutation.mutate({ key: field.key, value })}
+                  />
+                ))}
+              </div>
+            </section>
+          ) : null}
+          <section className="source-card">
+            <div className="source-header">
+              <strong>{t("controlCenter.effectiveRouting")}</strong>
+              <button type="button" className="text-button" onClick={() => modelStatusQuery.refetch()}>
+                {t("controlCenter.checkConnection")}
+              </button>
+            </div>
+            {!modelStatusQuery.data?.stages?.length ? <p className="muted-text">{t("controlCenter.noModels")}</p> : null}
+            {modelStatusQuery.data?.stages?.map((item) => (
+              <div key={item.stage} className="model-stage-row">
+                <div className="compact-stack">
+                  <strong>{formatStageLabel(item.stage, t)}</strong>
+                  <span className="muted-text">{item.stage}</span>
+                </div>
+                <div className="compact-stack model-stage-meta">
+                  <strong>{item.model_name}</strong>
+                  <span className="muted-text">
+                    {item.source === "manual" ? t("controlCenter.sourceManual") : t("controlCenter.sourcePreset")}
+                  </span>
+                </div>
+              </div>
+            ))}
+          </section>
+          <section className="source-card">
+            <div className="source-header">
+              <div className="compact-stack">
+                <strong>{t("controlCenter.ollamaCardTitle")}</strong>
+                <span className="muted-text">{t("controlCenter.ollamaHealth")}</span>
+              </div>
+              <span
+                className={`status-pill ${modelStatusQuery.data?.ollama?.healthy ? "status-enabled" : "status-error"}`}
+              >
+                {modelStatusQuery.data?.ollama?.healthy
+                  ? t("controlCenter.ollamaHealthy")
+                  : t("controlCenter.ollamaUnavailable")}
+              </span>
+            </div>
+            <ModelTextSettingRow
+              label={t("controlCenter.ollamaBaseUrl")}
+              value={ollamaBaseUrl}
+              tooltip={tooltips["models.ollama_base_url"]}
+              onSave={(value) => settingMutation.mutate({ key: "models.ollama_base_url", value })}
+            />
+            {modelStatusQuery.data?.ollama?.error ? <p className="error-text">{modelStatusQuery.data.ollama.error}</p> : null}
+            <div className="source-meta">
+              <div>
+                <span className="muted-text">{t("controlCenter.ollamaModels")}</span>
+                <strong>{modelStatusQuery.data?.ollama?.available_models?.join(", ") || "-"}</strong>
+              </div>
+              <div>
+                <span className="muted-text">{t("controlCenter.lastSync")}</span>
+                <strong>
+                  {modelStatusQuery.data?.ollama?.checked_at
+                    ? new Date(modelStatusQuery.data.ollama.checked_at).toLocaleString()
+                    : "-"}
+                </strong>
+              </div>
+            </div>
+          </section>
         </div>
       ) : null}
+    </div>
+  );
+}
+
+function ModelTextSettingRow({
+  label,
+  value,
+  onSave,
+  tooltip,
+}: {
+  label: string;
+  value: string;
+  onSave: (value: string) => void;
+  tooltip?: { title: Record<"zh-CN" | "en-US", string>; body: Record<"zh-CN" | "en-US", string> };
+}) {
+  const { t } = useI18n();
+  const [draft, setDraft] = useState(value);
+
+  useEffect(() => {
+    setDraft(value);
+  }, [value]);
+
+  return (
+    <div className="setting-row model-setting-row">
+      <div className="setting-label">
+        <span>{label}</span>
+        {tooltip ? <HelpTooltip title={tooltip.title} body={tooltip.body} /> : null}
+      </div>
+      <div className="setting-input-stack">
+        <input value={draft} onChange={(event) => setDraft(event.target.value)} />
+        <button type="button" className="text-button" onClick={() => onSave(draft)}>
+          {t("actions.save")}
+        </button>
+      </div>
     </div>
   );
 }
@@ -215,4 +365,11 @@ function formatStatus(
   if (status === "enabled") return t("controlCenter.statusEnabled");
   if (status === "error") return t("controlCenter.statusError");
   return t("controlCenter.statusDisabled");
+}
+
+function formatStageLabel(stage: string, t: (key: string) => string) {
+  if (stage === "candidate_detection") return t("controlCenter.stageCandidateDetection");
+  if (stage === "work_item_extraction") return t("controlCenter.stageWorkItemExtraction");
+  if (stage === "rule_compiler") return t("controlCenter.stageRuleCompiler");
+  return t("controlCenter.stageScheduleExplanation");
 }

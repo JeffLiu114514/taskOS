@@ -10,17 +10,31 @@
         "zh-CN": "启动本地 Core 和 Web UI，完成第一次手动捕获。",
         "en-US": "Start the local core and web UI, then create your first manual capture."
       },
-      "aliases": ["start", "setup", "first run"],
-      "user_intents": ["如何开始使用 TaskOS", "how to start TaskOS"],
-      "settings_paths": ["language.ui_language"],
+      "aliases": [
+        "start",
+        "setup",
+        "first run"
+      ],
+      "user_intents": [
+        "如何开始使用 TaskOS",
+        "how to start TaskOS"
+      ],
+      "settings_paths": [
+        "language.ui_language"
+      ],
       "steps": [
         "启动 FastAPI Core。",
         "启动 Web UI。",
         "打开 Calendar 页面并使用 Capture。",
         "在 Inbox 中确认草稿。"
       ],
-      "caveats": ["MVP 默认使用手动输入，不会自动连接 Gmail。"],
-      "related_entries": ["manual.inbox.review_draft", "manual.calendar.events_vs_tasks"]
+      "caveats": [
+        "MVP 默认使用手动输入，不会自动连接 Gmail。"
+      ],
+      "related_entries": [
+        "manual.inbox.review_draft",
+        "manual.calendar.events_vs_tasks"
+      ]
     },
     {
       "id": "manual.calendar.basics",
@@ -32,16 +46,29 @@
         "zh-CN": "解释 Event、Task 和 ScheduleBlock 的区别。",
         "en-US": "Explains the difference between Events, Tasks, and ScheduleBlocks."
       },
-      "aliases": ["calendar", "basics"],
-      "user_intents": ["日历基础说明", "calendar basics"],
-      "settings_paths": ["calendar.working_hours"],
+      "aliases": [
+        "calendar",
+        "basics"
+      ],
+      "user_intents": [
+        "日历基础说明",
+        "calendar basics"
+      ],
+      "settings_paths": [
+        "calendar.working_hours"
+      ],
       "steps": [
         "Event 固定占用时间格。",
         "Task 显示在 deadline 当天的 task lane 或未安排列表。",
         "ScheduleBlock 是 task 的时间安排结果。"
       ],
-      "caveats": ["更具体的对比说明见 Events vs Tasks。"],
-      "related_entries": ["manual.calendar.events_vs_tasks", "manual.inbox.confirm_and_schedule"]
+      "caveats": [
+        "更具体的对比说明见 Events vs Tasks。"
+      ],
+      "related_entries": [
+        "manual.calendar.events_vs_tasks",
+        "manual.inbox.confirm_and_schedule"
+      ]
     },
     {
       "id": "manual.calendar.events_vs_tasks",
@@ -53,16 +80,30 @@
         "zh-CN": "解释三类日历对象在 TaskOS 中的职责与显示方式。",
         "en-US": "Explains how Events, Tasks, and ScheduleBlocks behave and render inside TaskOS."
       },
-      "aliases": ["events vs tasks", "schedule block"],
-      "user_intents": ["event 和 task 有什么区别", "events vs tasks"],
-      "settings_paths": ["calendar.external_events_locked_by_default", "calendar.default_deadline_time"],
+      "aliases": [
+        "events vs tasks",
+        "schedule block"
+      ],
+      "user_intents": [
+        "event 和 task 有什么区别",
+        "events vs tasks"
+      ],
+      "settings_paths": [
+        "calendar.external_events_locked_by_default",
+        "calendar.default_deadline_time"
+      ],
       "steps": [
         "Event 表示固定时间的真实事件。",
         "Task 表示待完成工作，先出现在 task lane 或 Unscheduled rail。",
         "ScheduleBlock 表示 Task 被安排到某个具体时间段的结果。"
       ],
-      "caveats": ["导入的外部日历事件在 v0.1 默认 locked。"],
-      "related_entries": ["manual.calendar.publish_to_google_calendar", "manual.inbox.confirm_and_schedule"]
+      "caveats": [
+        "导入的外部日历事件在 v0.1 默认 locked。"
+      ],
+      "related_entries": [
+        "manual.calendar.publish_to_google_calendar",
+        "manual.inbox.confirm_and_schedule"
+      ]
     },
     {
       "id": "manual.inbox.review_draft",
@@ -74,17 +115,29 @@
         "zh-CN": "在 Inbox 中检查 AI 提取的字段并决定确认或忽略。",
         "en-US": "Review extracted fields in the Inbox and confirm or ignore them."
       },
-      "aliases": ["inbox", "draft review"],
-      "user_intents": ["如何确认草稿", "how to confirm a draft"],
-      "settings_paths": ["automation.require_confirmation_before_work_item"],
+      "aliases": [
+        "inbox",
+        "draft review"
+      ],
+      "user_intents": [
+        "如何确认草稿",
+        "how to confirm a draft"
+      ],
+      "settings_paths": [
+        "automation.require_confirmation_before_work_item"
+      ],
       "steps": [
         "打开 Inbox 页面。",
         "选择待确认草稿。",
         "编辑标题、时间、时长或优先级。",
         "选择 Confirm as Task、Confirm as Event 或 Ignore。"
       ],
-      "caveats": ["草稿在确认前不是正式事项。"],
-      "related_entries": ["manual.inbox.confirm_and_schedule"]
+      "caveats": [
+        "草稿在确认前不是正式事项。"
+      ],
+      "related_entries": [
+        "manual.inbox.confirm_and_schedule"
+      ]
     },
     {
       "id": "manual.inbox.confirm_and_schedule",
@@ -96,8 +149,14 @@
         "zh-CN": "将草稿确认成 task 后，查看 schedule options 并创建 ScheduleBlock。",
         "en-US": "Confirm a draft into a task, review schedule options, and create a ScheduleBlock."
       },
-      "aliases": ["schedule task", "confirm schedule"],
-      "user_intents": ["Confirm & Schedule 怎么用", "how to use confirm and schedule"],
+      "aliases": [
+        "schedule task",
+        "confirm schedule"
+      ],
+      "user_intents": [
+        "Confirm & Schedule 怎么用",
+        "how to use confirm and schedule"
+      ],
       "settings_paths": [
         "automation.ask_before_schedule_block",
         "automation.auto_schedule_confirmed_tasks"
@@ -108,8 +167,13 @@
         "从候选时间中选择一个 option。",
         "确认后系统创建 ScheduleBlock。"
       ],
-      "caveats": ["MVP 不会自动发布到外部日历。"],
-      "related_entries": ["manual.calendar.publish_to_google_calendar", "manual.logs.debug_connector"]
+      "caveats": [
+        "MVP 不会自动发布到外部日历。"
+      ],
+      "related_entries": [
+        "manual.calendar.publish_to_google_calendar",
+        "manual.logs.debug_connector"
+      ]
     },
     {
       "id": "manual.calendar.publish_to_google_calendar",
@@ -121,20 +185,30 @@
         "zh-CN": "解释 v0.1 中 ScheduleBlock 发布到 Google Calendar 的确认流程。",
         "en-US": "Explains the v0.1 confirmation flow for publishing a ScheduleBlock to Google Calendar."
       },
-      "aliases": ["publish calendar", "google calendar publish"],
+      "aliases": [
+        "publish calendar",
+        "google calendar publish"
+      ],
       "user_intents": [
         "Confirm & Schedule 后直接发布到 Google Calendar",
         "publish scheduled task to Google Calendar"
       ],
-      "settings_paths": ["automation.ask_before_calendar_publish"],
+      "settings_paths": [
+        "automation.ask_before_calendar_publish"
+      ],
       "steps": [
         "连接 Google Calendar。",
         "确认 Task 并创建 ScheduleBlock。",
         "在 publish 确认弹层中选择目标 calendar。",
         "确认后写入外部日历。"
       ],
-      "caveats": ["当前仓库此流程仍处于 v0.1 开发中。"],
-      "related_entries": ["manual.sources.google_calendar_setup", "manual.settings.auto_publish_after_confirm_schedule"]
+      "caveats": [
+        "当前仓库此流程仍处于 v0.1 开发中。"
+      ],
+      "related_entries": [
+        "manual.sources.google_calendar_setup",
+        "manual.settings.auto_publish_after_confirm_schedule"
+      ]
     },
     {
       "id": "manual.settings.automation",
@@ -146,8 +220,14 @@
         "zh-CN": "说明草稿生成、确认要求和安排日程相关开关。",
         "en-US": "Explains draft generation, confirmation, and scheduling toggles."
       },
-      "aliases": ["settings", "automation"],
-      "user_intents": ["自动化设置在哪", "where are automation settings"],
+      "aliases": [
+        "settings",
+        "automation"
+      ],
+      "user_intents": [
+        "自动化设置在哪",
+        "where are automation settings"
+      ],
       "settings_paths": [
         "automation.auto_generate_drafts",
         "automation.require_confirmation_before_work_item",
@@ -158,8 +238,13 @@
         "进入 Automation 分组。",
         "根据需要打开或关闭核心自动行为。"
       ],
-      "caveats": ["默认策略保守，大部分自动行为需要确认。"],
-      "related_entries": ["manual.settings.auto_publish_after_confirm_schedule", "manual.logs.debug_connector"]
+      "caveats": [
+        "默认策略保守，大部分自动行为需要确认。"
+      ],
+      "related_entries": [
+        "manual.settings.auto_publish_after_confirm_schedule",
+        "manual.logs.debug_connector"
+      ]
     },
     {
       "id": "manual.settings.auto_import_calendar_items",
@@ -171,16 +256,29 @@
         "zh-CN": "说明已连接日历项是直接进入系统还是先进入 Inbox。",
         "en-US": "Explains whether connected calendar items enter TaskOS directly or first stop in the Inbox."
       },
-      "aliases": ["calendar import", "auto import"],
-      "user_intents": ["日历导入设置在哪", "where is auto import calendar items"],
-      "settings_paths": ["calendar.auto_import_calendar_items"],
+      "aliases": [
+        "calendar import",
+        "auto import"
+      ],
+      "user_intents": [
+        "日历导入设置在哪",
+        "where is auto import calendar items"
+      ],
+      "settings_paths": [
+        "calendar.auto_import_calendar_items"
+      ],
       "steps": [
         "打开 Settings drawer。",
         "进入 Data & Sync 分组。",
         "调整 Auto Import Calendar Items。"
       ],
-      "caveats": ["第一次连接日历来源时建议先关闭，确认映射结果后再开启。"],
-      "related_entries": ["manual.sources.google_calendar_setup", "manual.settings.auto_publish_after_confirm_schedule"]
+      "caveats": [
+        "第一次连接日历来源时建议先关闭，确认映射结果后再开启。"
+      ],
+      "related_entries": [
+        "manual.sources.google_calendar_setup",
+        "manual.settings.auto_publish_after_confirm_schedule"
+      ]
     },
     {
       "id": "manual.settings.auto_publish_after_confirm_schedule",
@@ -192,16 +290,29 @@
         "zh-CN": "说明外部日历发布相关的确认边界与默认保守策略。",
         "en-US": "Explains the confirmation boundary and conservative defaults for publishing schedule results to an external calendar."
       },
-      "aliases": ["auto publish", "confirm schedule publish"],
-      "user_intents": ["如何在 confirm and schedule 后自动发布", "auto publish after confirm and schedule"],
-      "settings_paths": ["automation.ask_before_calendar_publish"],
+      "aliases": [
+        "auto publish",
+        "confirm schedule publish"
+      ],
+      "user_intents": [
+        "如何在 confirm and schedule 后自动发布",
+        "auto publish after confirm and schedule"
+      ],
+      "settings_paths": [
+        "automation.ask_before_calendar_publish"
+      ],
       "steps": [
         "连接 Google Calendar。",
         "保留 ask before calendar publish 开启，先观察行为。",
         "确认发布流程符合预期后，再考虑降低确认强度。"
       ],
-      "caveats": ["当前仓库仍未接入真实外部发布。"],
-      "related_entries": ["manual.calendar.publish_to_google_calendar", "manual.sources.google_calendar_setup"]
+      "caveats": [
+        "当前仓库仍未接入真实外部发布。"
+      ],
+      "related_entries": [
+        "manual.calendar.publish_to_google_calendar",
+        "manual.sources.google_calendar_setup"
+      ]
     },
     {
       "id": "manual.sources.gmail_setup",
@@ -213,16 +324,27 @@
         "zh-CN": "说明 Gmail connector 在 v0.1 中的实例管理、启用与调试路径。",
         "en-US": "Explains the v0.1 instance-management, enablement, and debugging path for the Gmail connector."
       },
-      "aliases": ["gmail setup", "gmail connector"],
-      "user_intents": ["怎么连接 Gmail", "how to connect Gmail"],
+      "aliases": [
+        "gmail setup",
+        "gmail connector"
+      ],
+      "user_intents": [
+        "怎么连接 Gmail",
+        "how to connect Gmail"
+      ],
       "settings_paths": [],
       "steps": [
         "打开 Control Center 的 Sources tab。",
         "找到 Gmail 实例并启用。",
         "使用 Sync now 验证当前状态与错误信息。"
       ],
-      "caveats": ["当前仓库只提供 connector 框架与 placeholder sync 状态。"],
-      "related_entries": ["manual.logs.debug_connector", "manual.settings.auto_import_calendar_items"]
+      "caveats": [
+        "当前仓库只提供 connector 框架与 placeholder sync 状态。"
+      ],
+      "related_entries": [
+        "manual.logs.debug_connector",
+        "manual.settings.auto_import_calendar_items"
+      ]
     },
     {
       "id": "manual.sources.google_calendar_setup",
@@ -234,16 +356,30 @@
         "zh-CN": "说明 Google Calendar connector 的实例管理和发布前置条件。",
         "en-US": "Explains Google Calendar connector instance management and the prerequisites before publish flows can work."
       },
-      "aliases": ["google calendar setup", "calendar connector"],
-      "user_intents": ["怎么连接 Google Calendar", "how to connect Google Calendar"],
-      "settings_paths": ["calendar.auto_import_calendar_items", "automation.ask_before_calendar_publish"],
+      "aliases": [
+        "google calendar setup",
+        "calendar connector"
+      ],
+      "user_intents": [
+        "怎么连接 Google Calendar",
+        "how to connect Google Calendar"
+      ],
+      "settings_paths": [
+        "calendar.auto_import_calendar_items",
+        "automation.ask_before_calendar_publish"
+      ],
       "steps": [
         "打开 Control Center 的 Sources tab。",
         "找到 Google Calendar 实例并启用。",
         "确认发布相关设置保持保守默认值。"
       ],
-      "caveats": ["当前仓库只提供 connector 框架与 placeholder sync 状态。"],
-      "related_entries": ["manual.calendar.publish_to_google_calendar", "manual.settings.auto_import_calendar_items"]
+      "caveats": [
+        "当前仓库只提供 connector 框架与 placeholder sync 状态。"
+      ],
+      "related_entries": [
+        "manual.calendar.publish_to_google_calendar",
+        "manual.settings.auto_import_calendar_items"
+      ]
     },
     {
       "id": "manual.models.choose_model_preset",
@@ -252,19 +388,39 @@
         "en-US": "Choose a Model Preset"
       },
       "summary": {
-        "zh-CN": "切换 mock / local-first 模型预设。",
-        "en-US": "Switch between mock and local-first model presets."
+        "zh-CN": "在 mock 和本地 Ollama 之间切换，并在 Manual 模式下配置各阶段模型。",
+        "en-US": "Switch between mock and local Ollama, and configure per-stage models in Manual mode."
       },
-      "aliases": ["models", "preset"],
-      "user_intents": ["怎么换模型预设", "how to change model preset"],
-      "settings_paths": ["models.active_preset"],
+      "aliases": [
+        "models",
+        "preset"
+      ],
+      "user_intents": [
+        "怎么换模型预设",
+        "how to change model preset"
+      ],
+      "settings_paths": [
+        "models.active_preset",
+        "models.provider_backend",
+        "models.ollama_base_url",
+        "models.manual_candidate_detection_model",
+        "models.manual_work_item_extraction_model",
+        "models.manual_rule_compiler_model",
+        "models.manual_schedule_explanation_model"
+      ],
       "steps": [
         "打开 Control Center。",
         "进入 Models。",
-        "选择 active preset。"
+        "先选择 active preset 和 provider backend。",
+        "如果使用 Manual，分别填写各阶段模型名。",
+        "点击检查连接，确认 Ollama 可达后再开始新的分析任务。"
       ],
-      "caveats": ["Ollama adapter 需要 v0.1 配置完整后才可用。"],
-      "related_entries": ["manual.settings.automation"]
+      "caveats": [
+        "默认仍以 mock backend 起步；只有切到 Ollama 且连接健康时，新分析任务才会真正调用本地模型。"
+      ],
+      "related_entries": [
+        "manual.settings.automation"
+      ]
     },
     {
       "id": "manual.logs.debug_connector",
@@ -276,16 +432,29 @@
         "zh-CN": "使用 Logs drawer 查看输入、分析、确认、安排日程和 connector 事件。",
         "en-US": "Use the Logs drawer to inspect input, analyze, confirm, scheduling, and connector events."
       },
-      "aliases": ["logs", "debug"],
-      "user_intents": ["怎么看日志", "how to inspect logs"],
-      "settings_paths": ["privacy.raw_snapshot_retention_days"],
+      "aliases": [
+        "logs",
+        "debug"
+      ],
+      "user_intents": [
+        "怎么看日志",
+        "how to inspect logs"
+      ],
+      "settings_paths": [
+        "privacy.raw_snapshot_retention_days"
+      ],
       "steps": [
         "打开 Logs drawer。",
         "按 stage 或 severity 过滤。",
         "展开日志查看 redacted details。"
       ],
-      "caveats": ["debug bundle 默认需要 redaction。"],
-      "related_entries": ["manual.inbox.review_draft", "manual.sources.gmail_setup"]
+      "caveats": [
+        "debug bundle 默认需要 redaction。"
+      ],
+      "related_entries": [
+        "manual.inbox.review_draft",
+        "manual.sources.gmail_setup"
+      ]
     },
     {
       "id": "manual.language.agent_output_language",
@@ -297,8 +466,14 @@
         "zh-CN": "说明 Agent 输出语言、固定语言和任务标题语言三者之间的关系。",
         "en-US": "Explains how agent output language, fixed language, and task title language interact."
       },
-      "aliases": ["agent language", "output language"],
-      "user_intents": ["Agent 输出语言怎么控制", "how to control agent output language"],
+      "aliases": [
+        "agent language",
+        "output language"
+      ],
+      "user_intents": [
+        "Agent 输出语言怎么控制",
+        "how to control agent output language"
+      ],
       "settings_paths": [
         "language.agent_output_language",
         "language.fixed_agent_language",
@@ -309,8 +484,13 @@
         "进入 General 或 Advanced 分组。",
         "根据沟通需求调整语言策略。"
       ],
-      "caveats": ["修改策略不会重写历史日志文本。"],
-      "related_entries": ["manual.getting_started", "manual.models.choose_model_preset"]
+      "caveats": [
+        "修改策略不会重写历史日志文本。"
+      ],
+      "related_entries": [
+        "manual.getting_started",
+        "manual.models.choose_model_preset"
+      ]
     }
   ]
 }
