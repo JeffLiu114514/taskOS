@@ -113,6 +113,9 @@ test("generated suite case: publish_schedule_block_requires_explicit_confirmatio
     await drawer.getByRole("button", { name: "发布到 Google Calendar" }).click();
     const dialog = page.locator(".overlay-card").filter({ hasText: "发布到 Google Calendar" }).first();
     await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText(
+      "这会为当前选中的日程块记录一个本地占位发布结果，不会创建真实的 Google Calendar 事件。",
+    );
 
     const stillUnpublishedResponse = await request.get(`${API_BASE}/schedule-blocks`);
     const stillUnpublishedBlocks = (await stillUnpublishedResponse.json()) as Array<{
@@ -151,6 +154,9 @@ test("generated suite case: publish_schedule_block_requires_explicit_confirmatio
       });
 
     await expect(drawer).toContainText("已发布（本地占位）");
+    await expect(drawer).toContainText(
+      "这个日程块当前只是在这台机器上通过本地占位流程标记为已发布，没有创建真实的 Google Calendar 事件。",
+    );
   } finally {
     await request.post(`${API_BASE}/connectors/google-calendar/disconnect`);
   }

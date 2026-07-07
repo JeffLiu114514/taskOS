@@ -118,6 +118,9 @@ test("manual book search resolves publish guidance by intent", async ({ page, re
 
 
 test("control center source detail panel manages placeholder gmail connection", async ({ page, request }) => {
+  await request.patch(`${API_BASE}/settings/language.ui_language`, {
+    data: { value_json: "zh-CN" },
+  });
   await request.patch(`${API_BASE}/settings/sources.gmail.personal.auth_state`, {
     data: { value_json: "disconnected" },
   });
@@ -137,6 +140,8 @@ test("control center source detail panel manages placeholder gmail connection", 
     await detail.getByRole("button", { name: "使用本地占位" }).click();
     await expect(detail).toContainText("已连接（本地占位）");
     await expect(detail).toContainText("local-placeholder@gmail.local");
+    await expect(detail).toContainText("用于可重复测试和离线演练");
+    await expect(detail).toContainText("不会访问真实外部数据");
 
     const includeLabelsRow = detail.locator(".setting-row").filter({ hasText: "包含标签" }).first();
     await includeLabelsRow.getByRole("textbox", { name: "包含标签" }).fill("INBOX, STARRED");
