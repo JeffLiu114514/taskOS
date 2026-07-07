@@ -55,6 +55,7 @@ button {
 .content-shell {
   padding: 20px;
   overflow: auto;
+  min-width: 0;
 }
 
 .page-grid {
@@ -78,7 +79,7 @@ button {
 
 .calendar-grid {
   display: grid;
-  grid-template-columns: repeat(7, minmax(180px, 1fr));
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 12px;
 }
 
@@ -134,6 +135,22 @@ button {
 
 .sidebar-actions {
   margin-top: auto;
+}
+
+.sidebar .text-button {
+  color: #e2e8f0;
+  border-color: rgba(148, 163, 184, 0.38);
+  background: rgba(15, 23, 42, 0.24);
+}
+
+.sidebar .text-button:hover {
+  color: #fff;
+  border-color: rgba(96, 165, 250, 0.58);
+  background: rgba(37, 99, 235, 0.18);
+}
+
+.sidebar .muted-text {
+  color: #94a3b8;
 }
 
 .manual-hint {
@@ -421,18 +438,8 @@ pre {
 }
 
 @media (max-width: 1200px) {
-  .calendar-layout,
-  .two-column,
-  .app-shell {
+  .two-column {
     grid-template-columns: 1fr;
-  }
-
-  .sidebar {
-    gap: 12px;
-  }
-
-  .calendar-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .setting-row {
@@ -459,6 +466,45 @@ pre {
 
   .drawer {
     width: 100vw;
+  }
+}
+
+@media (max-width: 960px) {
+  .app-shell,
+  .calendar-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .sidebar {
+    gap: 16px;
+    padding: 16px;
+  }
+
+  .sidebar nav {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .sidebar-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin-top: 0;
+  }
+
+  .sidebar-actions .primary-button {
+    grid-column: 1 / -1;
+  }
+
+  .calendar-main {
+    overflow-x: auto;
+    padding-bottom: 8px;
+  }
+
+  .calendar-grid {
+    grid-template-columns: repeat(7, minmax(180px, 1fr));
+    min-width: calc(7 * 180px + 6 * 12px);
   }
 }
 
@@ -979,6 +1025,26 @@ pre {
   .manual-search-panel,
   .manual-detail-panel {
     min-height: auto;
+  }
+}
+
+@media (max-width: 640px) {
+  .content-shell {
+    padding: 16px;
+  }
+
+  .sidebar nav {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .manual-hint-header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .calendar-grid {
+    grid-template-columns: repeat(7, minmax(200px, 1fr));
+    min-width: calc(7 * 200px + 6 * 12px);
   }
 }
 

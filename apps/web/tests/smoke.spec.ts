@@ -7,6 +7,34 @@ test("calendar shell loads", async ({ page }) => {
   await expect(page.getByText("TaskOS")).toBeVisible();
 });
 
+test("calendar desktop layout keeps the full week visible without horizontal overflow", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1100 });
+  await page.goto("/calendar");
+
+  const metrics = await page.locator(".calendar-main").evaluate((node) => ({
+    clientWidth: node.clientWidth,
+    scrollWidth: node.scrollWidth,
+  }));
+
+  expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.clientWidth + 4);
+});
+
+test("calendar mobile layout preserves readable day columns with horizontal scroll", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/calendar");
+
+  const calendarGrid = page.locator(".calendar-grid");
+  const firstDayColumn = page.locator(".day-column").first();
+  await expect(calendarGrid).toBeVisible();
+  await expect(firstDayColumn).toBeVisible();
+
+  const gridWidth = await calendarGrid.evaluate((node) => node.scrollWidth);
+  const firstDayWidth = await firstDayColumn.evaluate((node) => node.getBoundingClientRect().width);
+
+  expect(gridWidth).toBeGreaterThan(390);
+  expect(firstDayWidth).toBeGreaterThanOrEqual(180);
+});
+
 test("app boots with the persisted ui language from settings", async ({ page, request }) => {
   await request.patch(`${API_BASE}/settings/language.ui_language`, {
     data: { value_json: "en-US" },
