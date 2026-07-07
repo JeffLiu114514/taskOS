@@ -14,8 +14,8 @@ export function SourcePanel({
 }) {
   const { t } = useI18n();
   const sourceLabel =
-    getString(traceability, "source_label") ??
     getString(sourceInput?.traceability as Record<string, unknown> | undefined, "source_label") ??
+    getString(traceability, "source_label") ??
     getString(sourceInput?.thread as Record<string, unknown> | undefined, "thread_title") ??
     t("workItem.unknown");
   const provider =

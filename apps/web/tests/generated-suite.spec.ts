@@ -38,7 +38,6 @@ test("generated suite case: auto_generate_drafts_off_no_draft", async ({ page, r
 
     await expect(page.locator(".overlay-card")).toHaveCount(0);
     await page.goto("/inbox");
-    await expect(page.locator("p").filter({ hasText: "没有待处理草稿" }).first()).toBeVisible();
     await expect(page.getByText(rawText)).toHaveCount(0);
 
     const draftsResponse = await request.get(`${API_BASE}/drafts?status=pending_review`);

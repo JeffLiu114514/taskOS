@@ -142,6 +142,41 @@ test("control center connector instances expose enable and sync status", async (
   }
 });
 
+test("inbox review surface shows source evidence and persists priority edits", async ({ page, request }) => {
+  await request.patch(`${API_BASE}/settings/language.ui_language`, {
+    data: { value_json: "zh-CN" },
+  });
+
+  const inputResponse = await request.post(`${API_BASE}/inputs/manual`, {
+    data: {
+      raw_text: "Please prepare the vendor renewal summary before Friday afternoon.",
+      source_label: "Playwright Review",
+      language: "en-US",
+    },
+  });
+  const input = await inputResponse.json();
+  const draftResponse = await request.post(`${API_BASE}/inputs/${input.input_id}/analyze`);
+  const draft = await draftResponse.json();
+
+  await page.goto("/inbox");
+  await page.getByRole("button", { name: /Please prepare the vendor renewal summary/ }).first().click();
+  await expect(page.locator(".drawer-section").filter({ hasText: "来源标签" }).first()).toContainText("Playwright Review");
+  await expect(page.locator(".source-snapshot").first()).toContainText("Please prepare the vendor renewal summary before Friday afternoon.");
+  await expect(page.getByText("证据")).toBeVisible();
+
+  await page.getByLabel("优先级").fill("88");
+  await page.getByRole("button", { name: "保存" }).click();
+
+  await expect
+    .poll(async () => {
+      const updatedDraftResponse = await request.get(`${API_BASE}/drafts/${draft.draft_id}`);
+      const updatedDraft = await updatedDraftResponse.json();
+      return updatedDraft.priority.adjusted_score;
+    })
+    .toBe(88);
+});
+
+
 test("work item drawer shows source snapshot and schedule block can open parent task", async ({ page, request }) => {
   await request.patch(`${API_BASE}/settings/language.ui_language`, {
     data: { value_json: "zh-CN" },

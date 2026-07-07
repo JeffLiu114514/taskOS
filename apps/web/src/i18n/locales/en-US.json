@@ -51,7 +51,22 @@
     "inputPreview": "Captured Input",
     "rawText": "Raw Text",
     "traceability": "Traceability",
-    "noDraftForInput": "This input has not been analyzed into a draft yet."
+    "noDraftForInput": "This input has not been analyzed into a draft yet.",
+    "priority": "Priority",
+    "deadline": "Deadline",
+    "startAt": "Start",
+    "endAt": "End",
+    "editor": "Draft Editor",
+    "project": "Suggested Project",
+    "requester": "Suggested Requester",
+    "sourceLabel": "Source Label",
+    "sourceInputIds": "Source Input IDs",
+    "confidence": "Confidence",
+    "titleConfidence": "Title",
+    "kindConfidence": "Kind",
+    "durationConfidence": "Duration",
+    "suggestedFields": "Suggested Fields",
+    "noEvidence": "No evidence snippets were captured for this draft."
   },
   "controlCenter": {
     "title": "Control Center",

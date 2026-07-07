@@ -28,8 +28,12 @@ export interface WorkItemDraft {
   status: string;
   item_kind: Record<string, unknown>;
   title: Record<string, unknown>;
+  project?: Record<string, unknown> | null;
+  requester?: Record<string, unknown> | null;
   time: Record<string, unknown>;
   duration: Record<string, unknown>;
+  constraints: Record<string, unknown>;
+  dependencies: Array<Record<string, unknown>>;
   priority: Record<string, unknown>;
   evidence: Array<Record<string, unknown>>;
   traceability: Record<string, unknown>;
@@ -51,6 +55,7 @@ export interface ConfirmedWorkItem {
   provenance: Record<string, unknown>;
   traceability: Record<string, unknown>;
   locked: boolean;
+  payload?: Record<string, unknown>;
 }
 
 export interface ScheduleBlock {
@@ -61,6 +66,7 @@ export interface ScheduleBlock {
   end_at: string;
   status: string;
   reason_codes: string[];
+  payload?: Record<string, unknown>;
 }
 
 export interface Setting {

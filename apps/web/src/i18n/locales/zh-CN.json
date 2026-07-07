@@ -51,7 +51,22 @@
     "inputPreview": "已捕获输入",
     "rawText": "原始文本",
     "traceability": "可追溯信息",
-    "noDraftForInput": "这条输入还没有被分析成草稿。"
+    "noDraftForInput": "这条输入还没有被分析成草稿。",
+    "priority": "优先级",
+    "deadline": "截止时间",
+    "startAt": "开始时间",
+    "endAt": "结束时间",
+    "editor": "草稿编辑",
+    "project": "建议项目",
+    "requester": "建议请求方",
+    "sourceLabel": "来源标签",
+    "sourceInputIds": "来源输入 ID",
+    "confidence": "置信度",
+    "titleConfidence": "标题",
+    "kindConfidence": "类型",
+    "durationConfidence": "时长",
+    "suggestedFields": "建议字段",
+    "noEvidence": "这条草稿没有采集到证据片段。"
   },
   "controlCenter": {
     "title": "控制中心",
