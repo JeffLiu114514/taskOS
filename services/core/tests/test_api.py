@@ -377,7 +377,7 @@ def test_manual_capture_pipeline_round_trip() -> None:
         "/inputs/manual",
         json={
             "raw_text": "请周五前把 A 客户报价方案发我，预计需要两小时。",
-            "source_label": "Manual Capture",
+            "source_label": "Audit Seed",
             "language": "zh-CN",
         },
     )
@@ -389,6 +389,7 @@ def test_manual_capture_pipeline_round_trip() -> None:
     draft = analyze_response.json()
     assert draft["candidate_kind"] == "task"
     assert draft["evidence"][0]["quote"]
+    assert draft["traceability"]["source_label"] == "Audit Seed"
 
     confirm_response = client.post(
         f"/drafts/{draft['draft_id']}/confirm",

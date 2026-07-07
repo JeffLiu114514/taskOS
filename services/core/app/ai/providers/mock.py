@@ -46,7 +46,12 @@ def _extract_time_hint(text: str, now: datetime) -> tuple[datetime | None, datet
     return deadline, start_at, end_at
 
 
-def extract_draft_payload(input_id: str, normalized_text: str, language: str) -> WorkItemDraft | None:
+def extract_draft_payload(
+    input_id: str,
+    normalized_text: str,
+    language: str,
+    source_label: str,
+) -> WorkItemDraft | None:
     lowered = normalized_text.lower()
     now = datetime.utcnow()
     deadline, start_at, end_at = _extract_time_hint(normalized_text, now)
@@ -125,7 +130,7 @@ def extract_draft_payload(input_id: str, normalized_text: str, language: str) ->
             }
         ],
         traceability={
-            "source_label": "Manual Capture",
+            "source_label": source_label,
             "traceability_level": "text_only",
             "deep_link": None,
             "language": language,

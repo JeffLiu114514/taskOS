@@ -37,7 +37,7 @@
     "emptyLane": "没有截止任务"
   },
   "inbox": {
-    "title": "Inbox 审阅",
+    "title": "收件箱审阅",
     "empty": "没有待处理草稿",
     "loading": "正在加载草稿",
     "statusPendingReview": "待审阅",

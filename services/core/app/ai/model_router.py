@@ -121,7 +121,12 @@ def run_work_item_extraction(
     )
 
     if backend == "mock":
-        draft = extract_draft_payload(input_id, input_text, language_hint)
+        draft = extract_draft_payload(
+            input_id,
+            input_text,
+            language_hint,
+            source_label,
+        )
         latency = int((perf_counter() - started) * 1000)
         return ModelResult(
             raw_output=draft.model_dump(mode="json") if draft else None,
