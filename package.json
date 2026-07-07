@@ -1,0 +1,14 @@
+{
+  "name": "taskos",
+  "private": true,
+  "version": "0.1.0",
+  "packageManager": "pnpm@11.10.0",
+  "scripts": {
+    "dev:web": "pnpm --filter @taskos/web dev",
+    "build:web": "pnpm --filter @taskos/web build",
+    "typecheck": "pnpm --filter @taskos/web typecheck",
+    "test:web": "pnpm --filter @taskos/web test",
+    "test:e2e": "pnpm --filter @taskos/web test:e2e",
+    "check:i18n": "node scripts/check-i18n.mjs"
+  }
+}

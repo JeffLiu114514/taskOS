@@ -1,0 +1,4 @@
+interface:
+  display_name: "End-State Pairs"
+  short_description: "Generate minimal state-pair tests"
+  default_prompt: "Use $local-first-endstate-pairs to generate a minimal end-state test suite for this repo."

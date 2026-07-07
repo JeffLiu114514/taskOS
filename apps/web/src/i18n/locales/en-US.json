@@ -1,0 +1,77 @@
+{
+  "app": {
+    "title": "TaskOS",
+    "subtitle": "Personal task and calendar hub"
+  },
+  "nav": {
+    "calendar": "Calendar",
+    "inbox": "Inbox",
+    "preferenceChat": "Preference Chat",
+    "controlCenter": "Control Center"
+  },
+  "actions": {
+    "capture": "Capture",
+    "settings": "Settings",
+    "logs": "Logs",
+    "save": "Save",
+    "cancel": "Cancel",
+    "ignore": "Ignore",
+    "schedule": "Schedule",
+    "confirmTask": "Confirm as Task",
+    "confirmEvent": "Confirm as Event",
+    "confirmAndSchedule": "Confirm & Schedule"
+  },
+  "calendar": {
+    "unscheduled": "Unscheduled",
+    "taskLane": "Task Lane",
+    "timeline": "Timeline",
+    "empty": "No items scheduled this week"
+  },
+  "inbox": {
+    "title": "Inbox Review",
+    "empty": "No pending drafts"
+  },
+  "controlCenter": {
+    "title": "Control Center",
+    "sources": "Sources",
+    "rules": "Rules",
+    "models": "Models"
+  },
+  "preferenceChat": {
+    "title": "Preference Chat",
+    "placeholder": "For example: keep 9 to 11 AM for deep work."
+  },
+  "settings": {
+    "title": "Settings",
+    "general": "General",
+    "automation": "Automation",
+    "calendar": "Calendar",
+    "dataSync": "Data & Sync",
+    "privacy": "Privacy",
+    "models": "Models",
+    "modelsShortcut": "Models Shortcut",
+    "advanced": "Advanced",
+    "search": "Search",
+    "searchPlaceholder": "Search by key, tooltip title, or help text",
+    "noResults": "No settings matched your search",
+    "vaultPath": "Vault Path"
+  },
+  "logs": {
+    "title": "Logs",
+    "severity": "Severity",
+    "stage": "Stage",
+    "all": "All",
+    "sourceConnector": "Source Connector",
+    "relatedId": "Related Item ID",
+    "timeFrom": "From",
+    "timeTo": "To",
+    "openInput": "Open Input",
+    "openDraft": "Open Draft",
+    "openWorkItem": "Open Work Item",
+    "copyError": "Copy Error",
+    "exportBundle": "Export Debug Bundle",
+    "noResults": "No logs matched your filters",
+    "loading": "Loading logs",
+    "loadingRelated": "Loading related record"
+  }
+}

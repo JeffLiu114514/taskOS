@@ -1,0 +1,77 @@
+{
+  "app": {
+    "title": "TaskOS",
+    "subtitle": "个人任务与日历枢纽"
+  },
+  "nav": {
+    "calendar": "日历",
+    "inbox": "收件箱",
+    "preferenceChat": "偏好对话",
+    "controlCenter": "控制中心"
+  },
+  "actions": {
+    "capture": "捕获",
+    "settings": "设置",
+    "logs": "日志",
+    "save": "保存",
+    "cancel": "取消",
+    "ignore": "忽略",
+    "schedule": "安排日程",
+    "confirmTask": "确认成任务",
+    "confirmEvent": "确认成事件",
+    "confirmAndSchedule": "确认并安排"
+  },
+  "calendar": {
+    "unscheduled": "未安排",
+    "taskLane": "任务截止",
+    "timeline": "时间线",
+    "empty": "本周还没有事项"
+  },
+  "inbox": {
+    "title": "Inbox 审阅",
+    "empty": "没有待处理草稿"
+  },
+  "controlCenter": {
+    "title": "控制中心",
+    "sources": "来源",
+    "rules": "规则",
+    "models": "模型"
+  },
+  "preferenceChat": {
+    "title": "偏好对话",
+    "placeholder": "例如：上午 9 到 11 点留给 deep work。"
+  },
+  "settings": {
+    "title": "设置",
+    "general": "通用",
+    "automation": "自动化",
+    "calendar": "日历",
+    "dataSync": "数据与同步",
+    "privacy": "隐私",
+    "models": "模型",
+    "modelsShortcut": "模型快捷入口",
+    "advanced": "高级",
+    "search": "搜索",
+    "searchPlaceholder": "按 key、tooltip 标题或内容搜索",
+    "noResults": "没有匹配的设置项",
+    "vaultPath": "Vault 路径"
+  },
+  "logs": {
+    "title": "日志",
+    "severity": "级别",
+    "stage": "阶段",
+    "all": "全部",
+    "sourceConnector": "来源连接器",
+    "relatedId": "关联对象 ID",
+    "timeFrom": "开始时间",
+    "timeTo": "结束时间",
+    "openInput": "打开输入",
+    "openDraft": "打开草稿",
+    "openWorkItem": "打开事项",
+    "copyError": "复制错误",
+    "exportBundle": "导出调试包",
+    "noResults": "没有匹配的日志",
+    "loading": "正在加载日志",
+    "loadingRelated": "正在加载关联对象"
+  }
+}

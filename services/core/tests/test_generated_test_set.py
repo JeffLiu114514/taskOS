@@ -1,0 +1,186 @@
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.db.models import (
+    ActiveRuleModel,
+    CanonicalInputModel,
+    ConfirmedWorkItemModel,
+    ConnectorInstanceModel,
+    LogEventModel,
+    ManualBookEntryModel,
+    PreferenceMessageModel,
+    RuleDraftModel,
+    ScheduleBlockModel,
+    SettingModel,
+    WorkItemDraftModel,
+)
+from app.db.session import SessionLocal, init_db
+from app.main import app
+
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
+TEST_SET_PATH = REPO_ROOT / ".local" / "generated-test-sets" / "taskos-mvp-minimal.json"
+GENERATOR_PATH = REPO_ROOT / "scripts" / "generate_taskos_test_set.py"
+
+
+def reset_db() -> None:
+    init_db()
+    with SessionLocal() as db:
+        for model in (
+            ScheduleBlockModel,
+            ConfirmedWorkItemModel,
+            WorkItemDraftModel,
+            CanonicalInputModel,
+            LogEventModel,
+            SettingModel,
+            ManualBookEntryModel,
+            PreferenceMessageModel,
+            RuleDraftModel,
+            ActiveRuleModel,
+            ConnectorInstanceModel,
+        ):
+            db.query(model).delete()
+        db.commit()
+
+
+def load_generated_suite() -> dict:
+    if not TEST_SET_PATH.exists():
+        subprocess.run([sys.executable, str(GENERATOR_PATH)], check=True, cwd=REPO_ROOT)
+    return json.loads(TEST_SET_PATH.read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("case", load_generated_suite()["cases"], ids=lambda case: case["id"])
+def test_generated_minimal_suite(case: dict) -> None:
+    reset_db()
+    client = TestClient(app)
+
+    if case["kind"] == "manual_work_item_flow":
+        run_manual_work_item_case(client, case)
+    elif case["kind"] == "system_validation":
+        run_system_validation_case(client, case)
+    elif case["kind"] == "preference_rule_flow":
+        run_preference_rule_case(client, case)
+    elif case["kind"] == "ui_capture_setting_boundary":
+        pytest.skip("UI-only generated case is verified through Playwright.")
+    else:
+        raise AssertionError(f"Unsupported case kind: {case['kind']}")
+
+
+def run_manual_work_item_case(client: TestClient, case: dict) -> None:
+    input_payload = case["input"]
+    input_response = client.post("/inputs/manual", json=input_payload)
+    assert input_response.status_code == 200
+    input_id = input_response.json()["input_id"]
+
+    analyze_response = None
+    draft = None
+    work_item = None
+
+    for action in case["actions"]:
+        if action["type"] == "analyze":
+            analyze_response = client.post(f"/inputs/{input_id}/analyze")
+            assert analyze_response.status_code == 200
+            draft = analyze_response.json()
+            expected_draft = case["expected"]["draft"]
+            assert draft["candidate_kind"] == expected_draft["candidate_kind"]
+            if "title_contains" in expected_draft:
+                assert expected_draft["title_contains"] in draft["title"]["value"]
+            if "evidence_quote_contains" in expected_draft:
+                assert expected_draft["evidence_quote_contains"] in draft["evidence"][0]["quote"]
+        elif action["type"] == "confirm":
+            assert draft is not None
+            confirm_response = client.post(f"/drafts/{draft['draft_id']}/confirm", json=action)
+            assert confirm_response.status_code == 200
+            work_item = confirm_response.json()
+            expected_item = case["expected"]["work_item"]
+            assert work_item["kind"] == expected_item["kind"]
+            assert work_item["status"] == expected_item.get("status_after_confirm", expected_item["status"])
+            assert expected_item["title_contains"] in work_item["title"]
+        elif action["type"] == "schedule_first_option":
+            assert work_item is not None
+            options_response = client.post(f"/work-items/{work_item['id']}/schedule-options")
+            assert options_response.status_code == 200
+            options = options_response.json()
+            assert options
+            schedule_response = client.post(f"/work-items/{work_item['id']}/schedule", json=options[0])
+            assert schedule_response.status_code == 200
+            blocks = client.get("/schedule-blocks").json()
+            expected_block = case["expected"]["schedule_block"]
+            assert len(blocks) == expected_block["count"]
+            assert expected_block["title_contains"] in blocks[0]["title"]
+            refreshed = client.get(f"/work-items/{work_item['id']}").json()
+            assert refreshed["status"] == case["expected"]["work_item"]["status"]
+        elif action["type"] == "schedule_should_fail":
+            assert work_item is not None
+            error_response = client.post(f"/work-items/{work_item['id']}/schedule-options")
+            assert error_response.status_code == case["expected"]["schedule_error"]["status_code"]
+            assert error_response.json()["error"]["code"] == case["expected"]["schedule_error"]["error_code"]
+        elif action["type"] == "ignore":
+            assert draft is not None
+            ignore_response = client.post(f"/drafts/{draft['draft_id']}/ignore")
+            assert ignore_response.status_code == 200
+            ignored = client.get(f"/drafts/{draft['draft_id']}").json()
+            assert ignored["status"] == case["expected"]["ignored_status"]
+            assert len(client.get("/work-items").json()) == case["expected"]["confirmed_work_item_count"]
+        else:
+            raise AssertionError(f"Unsupported manual action: {action['type']}")
+
+    assert_log_stages(client, case["expected"].get("logs", {}).get("stages", []))
+
+
+def run_system_validation_case(client: TestClient, case: dict) -> None:
+    settings_response = client.get("/settings")
+    assert settings_response.status_code == 200
+    settings = settings_response.json()
+    keys = {item["key"] for item in settings}
+    for expected_key in case["expected"]["settings_keys"]:
+        assert expected_key in keys
+
+    for action in case["actions"]:
+        if action["type"] == "patch_setting":
+            patch_response = client.patch(f"/settings/{action['key']}", json={"value_json": action["value"]})
+            assert patch_response.status_code == 200
+            assert patch_response.json()["value_json"] == case["expected"]["patched_setting"]["value_json"]
+        elif action["type"] == "get_manual_index":
+            manual_index = client.get("/manual/index")
+            assert manual_index.status_code == 200
+            manual_ids = {entry["id"] for entry in manual_index.json()}
+            for entry_id in case["expected"]["manual_entry_ids"]:
+                assert entry_id in manual_ids
+        elif action["type"] == "get_connector_manifests":
+            manifests = client.get("/connectors/manifests")
+            assert manifests.status_code == 200
+            connector_ids = {entry["connector_id"] for entry in manifests.json()}
+            for connector_id in case["expected"]["connector_ids"]:
+                assert connector_id in connector_ids
+
+
+def run_preference_rule_case(client: TestClient, case: dict) -> None:
+    send_response = client.post("/preference-chat/messages", json=case["input"])
+    assert send_response.status_code == 200
+    draft = send_response.json()
+    assert draft["rule_kind"] == case["expected"]["rule_kind"]
+
+    confirm_response = client.post(f"/rules/{draft['id']}/confirm")
+    assert confirm_response.status_code == 200
+    assert confirm_response.json()["status"] == "active"
+
+    active_rules = client.get("/rules").json()
+    assert len(active_rules) == case["expected"]["active_rule_count"]
+    assert_log_stages(client, case["expected"].get("logs", {}).get("stages", []))
+
+
+def assert_log_stages(client: TestClient, expected_stages: list[str]) -> None:
+    if not expected_stages:
+        return
+    logs = client.get("/logs").json()
+    stages = {event["stage"] for event in logs}
+    for expected_stage in expected_stages:
+        assert expected_stage in stages

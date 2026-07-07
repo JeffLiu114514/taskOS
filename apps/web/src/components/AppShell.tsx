@@ -1,0 +1,54 @@
+import { NavLink, Outlet } from "react-router-dom";
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { ManualCaptureModal } from "./capture/ManualCaptureModal";
+import { SettingsDrawer } from "./settings/SettingsDrawer";
+import { LogsDrawer } from "./logs/LogsDrawer";
+import { api } from "../api/client";
+import { useI18n } from "../i18n";
+
+export function AppShell() {
+  const { t } = useI18n();
+  const [captureOpen, setCaptureOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [logsOpen, setLogsOpen] = useState(false);
+  const manualQuery = useQuery({ queryKey: ["manual"], queryFn: api.getManualIndex });
+
+  return (
+    <div className="app-shell">
+      <aside className="sidebar">
+        <div>
+          <h1>{t("app.title")}</h1>
+          <p>{t("app.subtitle")}</p>
+        </div>
+        <nav className="stack">
+          <NavLink to="/calendar">{t("nav.calendar")}</NavLink>
+          <NavLink to="/inbox">{t("nav.inbox")}</NavLink>
+          <NavLink to="/preference-chat">{t("nav.preferenceChat")}</NavLink>
+          <NavLink to="/control-center">{t("nav.controlCenter")}</NavLink>
+        </nav>
+        <div className="stack sidebar-actions">
+          <button type="button" className="primary-button" onClick={() => setCaptureOpen(true)}>
+            {t("actions.capture")}
+          </button>
+          <button type="button" className="text-button" onClick={() => setSettingsOpen(true)}>
+            {t("actions.settings")}
+          </button>
+          <button type="button" className="text-button" onClick={() => setLogsOpen(true)}>
+            {t("actions.logs")}
+          </button>
+        </div>
+        <div className="manual-hint">
+          <strong>Manual</strong>
+          <span>{manualQuery.data?.length ?? 0} entries loaded</span>
+        </div>
+      </aside>
+      <div className="content-shell">
+        <Outlet />
+      </div>
+      <ManualCaptureModal open={captureOpen} onClose={() => setCaptureOpen(false)} />
+      <SettingsDrawer open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+      <LogsDrawer open={logsOpen} onClose={() => setLogsOpen(false)} />
+    </div>
+  );
+}

@@ -1,0 +1,196 @@
+{
+  "entries": [
+    {
+      "key": "automation.auto_generate_drafts",
+      "title": {
+        "zh-CN": "自动生成草稿",
+        "en-US": "Auto Generate Drafts"
+      },
+      "body": {
+        "zh-CN": "手动捕获或已连接来源进入系统后，是否自动调用分析流程生成 WorkItemDraft。",
+        "en-US": "Whether captured inputs automatically run through the analysis pipeline to create a WorkItemDraft."
+      },
+      "related_manual_entry": "manual.inbox.review_draft"
+    },
+    {
+      "key": "automation.require_confirmation_before_work_item",
+      "title": {
+        "zh-CN": "确认边界",
+        "en-US": "Confirmation Boundary"
+      },
+      "body": {
+        "zh-CN": "开启后，草稿必须经过 Inbox 人工确认才能变成正式 Task 或 Event。",
+        "en-US": "When enabled, drafts require Inbox review before becoming confirmed Tasks or Events."
+      },
+      "related_manual_entry": "manual.inbox.review_draft"
+    },
+    {
+      "key": "automation.require_confirmation_before_hard_constraints",
+      "title": {
+        "zh-CN": "硬约束确认",
+        "en-US": "Hard Constraint Confirmation"
+      },
+      "body": {
+        "zh-CN": "AI 提出的硬约束不能直接生效，必须先由用户确认。",
+        "en-US": "Hard constraints proposed by AI remain inactive until the user confirms them."
+      },
+      "related_manual_entry": "manual.settings.automation"
+    },
+    {
+      "key": "automation.require_confirmation_before_dependencies",
+      "title": {
+        "zh-CN": "依赖确认",
+        "en-US": "Dependency Confirmation"
+      },
+      "body": {
+        "zh-CN": "当系统推断任务依赖关系时，必须先经过确认才会影响安排结果。",
+        "en-US": "Task dependencies inferred by the system stay inactive until you confirm them."
+      },
+      "related_manual_entry": "manual.settings.automation"
+    },
+    {
+      "key": "automation.auto_schedule_confirmed_tasks",
+      "title": {
+        "zh-CN": "自动安排已确认任务",
+        "en-US": "Auto Schedule Confirmed Tasks"
+      },
+      "body": {
+        "zh-CN": "MVP 默认关闭。开启后，系统会在任务确认后继续进入安排逻辑。",
+        "en-US": "Off by default. When enabled, confirmed tasks continue into the scheduling flow."
+      },
+      "related_manual_entry": "manual.inbox.confirm_and_schedule"
+    },
+    {
+      "key": "automation.ask_before_schedule_block",
+      "title": {
+        "zh-CN": "安排前确认",
+        "en-US": "Confirm Before Scheduling"
+      },
+      "body": {
+        "zh-CN": "开启后，系统会先展示 schedule option，再由用户确认生成 ScheduleBlock。",
+        "en-US": "When enabled, TaskOS shows schedule options first and waits for your approval before creating a ScheduleBlock."
+      },
+      "related_manual_entry": "manual.inbox.confirm_and_schedule"
+    },
+    {
+      "key": "automation.ask_before_calendar_publish",
+      "title": {
+        "zh-CN": "发布到外部日历前确认",
+        "en-US": "Confirm Before Calendar Publish"
+      },
+      "body": {
+        "zh-CN": "即使已经连接 Google Calendar，也要在写入外部日历前再次确认。",
+        "en-US": "Even with Google Calendar connected, TaskOS asks for explicit approval before writing to the external calendar."
+      },
+      "related_manual_entry": "manual.settings.auto_publish_after_confirm_schedule"
+    },
+    {
+      "key": "calendar.auto_import_calendar_items",
+      "title": {
+        "zh-CN": "自动导入日历来源",
+        "en-US": "Auto Import Calendar Items"
+      },
+      "body": {
+        "zh-CN": "开启后，已连接日历来源的项目会直接进入 TaskOS。关闭后，它们会先进入 Inbox 等待确认。",
+        "en-US": "When enabled, connected calendar items enter TaskOS directly. When disabled, they first land in the Inbox for review."
+      },
+      "related_manual_entry": "manual.settings.auto_import_calendar_items"
+    },
+    {
+      "key": "calendar.external_events_locked_by_default",
+      "title": {
+        "zh-CN": "外部事件默认锁定",
+        "en-US": "Lock Imported Events by Default"
+      },
+      "body": {
+        "zh-CN": "导入的外部日历事件默认不可被 scheduler 移动，除非用户明确解锁。",
+        "en-US": "Imported calendar events start in a locked state so the scheduler cannot move them unless you unlock them."
+      },
+      "related_manual_entry": "manual.calendar.events_vs_tasks"
+    },
+    {
+      "key": "calendar.default_deadline_time",
+      "title": {
+        "zh-CN": "默认 deadline 时间",
+        "en-US": "Default Deadline Time"
+      },
+      "body": {
+        "zh-CN": "当来源只给出日期没有具体时刻时，TaskOS 用这个时间补足默认 deadline。",
+        "en-US": "When a source only provides a date without a time, TaskOS uses this default clock time for the deadline."
+      },
+      "related_manual_entry": "manual.calendar.events_vs_tasks"
+    },
+    {
+      "key": "calendar.working_hours",
+      "title": {
+        "zh-CN": "工作时段",
+        "en-US": "Working Hours"
+      },
+      "body": {
+        "zh-CN": "定义 scheduler 默认可用的天数和时间范围。",
+        "en-US": "Defines the default days and time window available to the scheduler."
+      },
+      "related_manual_entry": "manual.inbox.confirm_and_schedule"
+    },
+    {
+      "key": "language.agent_output_language",
+      "title": {
+        "zh-CN": "Agent 输出语言",
+        "en-US": "Agent Output Language"
+      },
+      "body": {
+        "zh-CN": "控制用户可见的 Agent 文本是跟随来源、跟随 UI，还是固定语言。",
+        "en-US": "Controls whether user-visible agent text follows the source, the UI, or a fixed language."
+      },
+      "related_manual_entry": "manual.language.agent_output_language"
+    },
+    {
+      "key": "language.fixed_agent_language",
+      "title": {
+        "zh-CN": "固定 Agent 语言",
+        "en-US": "Fixed Agent Language"
+      },
+      "body": {
+        "zh-CN": "当 Agent 输出语言策略设为固定语言时，这个值决定具体语言。",
+        "en-US": "When the agent output policy is set to a fixed language, this value selects which language is used."
+      },
+      "related_manual_entry": "manual.language.agent_output_language"
+    },
+    {
+      "key": "language.task_title_language",
+      "title": {
+        "zh-CN": "任务标题语言",
+        "en-US": "Task Title Language"
+      },
+      "body": {
+        "zh-CN": "决定系统生成的任务标题是保留来源语言还是规范到固定语言。",
+        "en-US": "Controls whether generated task titles stay in the source language or get normalized to a fixed one."
+      },
+      "related_manual_entry": "manual.language.agent_output_language"
+    },
+    {
+      "key": "privacy.raw_snapshot_retention_days",
+      "title": {
+        "zh-CN": "原始快照保留天数",
+        "en-US": "Raw Snapshot Retention Days"
+      },
+      "body": {
+        "zh-CN": "控制原始输入快照保留多久。时间越长，调试越方便，但隐私暴露窗口也更大。",
+        "en-US": "Controls how long raw input snapshots are kept. Longer retention helps debugging but increases the privacy exposure window."
+      },
+      "related_manual_entry": "manual.logs.debug_connector"
+    },
+    {
+      "key": "models.active_preset",
+      "title": {
+        "zh-CN": "模型预设",
+        "en-US": "Model Preset"
+      },
+      "body": {
+        "zh-CN": "选择当前默认的模型路由策略。MVP 默认使用 mock extraction。",
+        "en-US": "Selects the active model routing preset. The MVP defaults to mock extraction."
+      },
+      "related_manual_entry": "manual.models.choose_model_preset"
+    }
+  ]
+}

@@ -1,0 +1,223 @@
+import type {
+  CanonicalInput,
+  ConfirmedWorkItem,
+  LogEvent,
+  ScheduleBlock,
+  Setting,
+  WorkItemDraft,
+} from "@taskos/shared-schemas";
+
+const API_BASE = import.meta.env.VITE_API_BASE_URL ?? "http://127.0.0.1:8000";
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(`${API_BASE}${path}`, {
+    headers: {
+      "Content-Type": "application/json",
+      ...(init?.headers ?? {}),
+    },
+    ...init,
+  });
+  if (!response.ok) {
+    const data = await response.json().catch(() => null);
+    throw new Error(data?.error?.message ?? `Request failed: ${response.status}`);
+  }
+  return response.json() as Promise<T>;
+}
+
+function buildLogQuery(filters: LogFilters = {}): string {
+  const params = new URLSearchParams();
+  if (filters.severity) params.set("severity", filters.severity);
+  if (filters.stage) params.set("stage", filters.stage);
+  if (filters.connectorId) params.set("connector_id", filters.connectorId);
+  if (filters.relatedId) params.set("related_id", filters.relatedId);
+  if (filters.since) params.set("since", filters.since);
+  if (filters.until) params.set("until", filters.until);
+  return params.size ? `?${params.toString()}` : "";
+}
+
+export type ManualEntry = {
+  id: string;
+  title: Record<string, string>;
+  summary: Record<string, string>;
+  aliases: string[];
+  user_intents: string[];
+  settings_paths: string[];
+  steps: string[];
+  caveats: string[];
+  related_entries: string[];
+};
+
+export type HelpTooltipEntry = {
+  key: string;
+  title: Record<"zh-CN" | "en-US", string>;
+  body: Record<"zh-CN" | "en-US", string>;
+  related_manual_entry?: string | null;
+};
+
+export type RuleDraft = {
+  id: string;
+  status: string;
+  title: string;
+  rule_kind: string;
+  payload: Record<string, unknown>;
+};
+
+export type ScheduleOption = {
+  option_id: string;
+  start_at: string;
+  end_at: string;
+  reason_codes: string[];
+};
+
+export type ConnectorManifest = {
+  connector_id: string;
+  display_name: string;
+  category: string;
+  auth_methods: string[];
+  capture_modes: string[];
+  supports_deep_link: boolean;
+  supports_thread_context: boolean;
+  supports_sender_identity: boolean;
+  supports_attachments: boolean;
+  supports_polling: boolean;
+  supports_webhook_optional: boolean;
+  outputs: string[];
+  status: string;
+};
+
+export type ConnectorStatus = {
+  connector_id: string;
+  display_name: string;
+  status: string;
+  last_sync_at: string | null;
+  last_error: string | null;
+};
+
+export type ConnectorInstance = {
+  id: string;
+  connector_id: string;
+  account_label: string;
+  enabled: boolean;
+  polling_interval_min: number | null;
+  last_sync_at: string | null;
+  last_error: string | null;
+};
+
+export type ConnectorSyncResult = {
+  instance: ConnectorInstance;
+  outcome: "noop" | "success" | "error";
+  message: string;
+};
+
+export type LogFilters = {
+  severity?: string;
+  stage?: string;
+  connectorId?: string;
+  relatedId?: string;
+  since?: string;
+  until?: string;
+};
+
+export type DebugBundleExport = {
+  exported_at: string;
+  filters: Record<string, unknown>;
+  logs: LogEvent[];
+  connector_status: ConnectorStatus[];
+};
+
+export type SettingsMeta = {
+  environment: string;
+  vault_path: string;
+  db_path: string;
+};
+
+export const api = {
+  getSettings: () => request<Setting[]>("/settings"),
+  getHelpTooltips: () => request<HelpTooltipEntry[]>("/help/tooltips"),
+  getSettingsMeta: () => request<SettingsMeta>("/settings/meta"),
+  patchSetting: (key: string, value_json: unknown) =>
+    request<Setting>(`/settings/${key}`, {
+      method: "PATCH",
+      body: JSON.stringify({ value_json }),
+    }),
+  getLogs: (filters: LogFilters = {}) => request<LogEvent[]>(`/logs${buildLogQuery(filters)}`),
+  exportDebugBundle: (filters: LogFilters = {}) =>
+    request<DebugBundleExport>(`/logs/export${buildLogQuery(filters)}`),
+  createManualInput: (payload: {
+    raw_text: string;
+    source_label?: string | null;
+    occurred_at?: string | null;
+    language?: string | null;
+  }) =>
+    request<{ input_id: string } & Record<string, unknown>>("/inputs/manual", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  analyzeInput: (inputId: string) =>
+    request<WorkItemDraft>(`/inputs/${inputId}/analyze`, {
+      method: "POST",
+    }),
+  getInput: (inputId: string) => request<CanonicalInput>(`/inputs/${inputId}`),
+  getDrafts: (status = "pending_review") =>
+    request<WorkItemDraft[]>(`/drafts?status=${encodeURIComponent(status)}`),
+  getDraft: (draftId: string) => request<WorkItemDraft>(`/drafts/${draftId}`),
+  patchDraft: (draftId: string, payload: Record<string, unknown>) =>
+    request<WorkItemDraft>(`/drafts/${draftId}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  confirmDraft: (draftId: string, payload: Record<string, unknown>) =>
+    request<ConfirmedWorkItem>(`/drafts/${draftId}/confirm`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  ignoreDraft: (draftId: string) =>
+    request<{ status: string }>(`/drafts/${draftId}/ignore`, {
+      method: "POST",
+    }),
+  getWorkItems: () => request<ConfirmedWorkItem[]>("/work-items"),
+  getWorkItem: (workItemId: string) => request<ConfirmedWorkItem>(`/work-items/${workItemId}`),
+  createWorkItem: (payload: Record<string, unknown>) =>
+    request<ConfirmedWorkItem>("/work-items", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  getScheduleBlocks: () => request<ScheduleBlock[]>("/schedule-blocks"),
+  getScheduleOptions: (workItemId: string) =>
+    request<ScheduleOption[]>(`/work-items/${workItemId}/schedule-options`, {
+      method: "POST",
+    }),
+  scheduleTask: (workItemId: string, payload: ScheduleOption) =>
+    request<ScheduleBlock>(`/work-items/${workItemId}/schedule`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  unschedule: (blockId: string) =>
+    request<{ status: string }>(`/schedule-blocks/${blockId}/unschedule`, {
+      method: "POST",
+    }),
+  getConnectorManifests: () => request<ConnectorManifest[]>("/connectors/manifests"),
+  getConnectorStatus: () => request<ConnectorStatus[]>("/connectors/status"),
+  getConnectorInstances: () => request<ConnectorInstance[]>("/connectors/instances"),
+  patchConnectorInstance: (instanceId: string, payload: { enabled?: boolean; polling_interval_min?: number }) =>
+    request<ConnectorInstance>(`/connectors/instances/${instanceId}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  syncConnectorInstance: (instanceId: string) =>
+    request<ConnectorSyncResult>(`/connectors/instances/${instanceId}/sync-now`, {
+      method: "POST",
+    }),
+  sendPreferenceMessage: (text: string) =>
+    request<RuleDraft>("/preference-chat/messages", {
+      method: "POST",
+      body: JSON.stringify({ text }),
+    }),
+  getRuleDrafts: () => request<RuleDraft[]>("/rules/drafts"),
+  getActiveRules: () => request<RuleDraft[]>("/rules"),
+  confirmRule: (ruleId: string) =>
+    request<RuleDraft>(`/rules/${ruleId}/confirm`, {
+      method: "POST",
+    }),
+  getManualIndex: () => request<ManualEntry[]>("/manual/index"),
+};

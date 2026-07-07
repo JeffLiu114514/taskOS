@@ -1,0 +1,126 @@
+import { test, expect } from "@playwright/test";
+
+const API_BASE = "http://127.0.0.1:8001";
+
+test("calendar shell loads", async ({ page }) => {
+  await page.goto("/calendar");
+  await expect(page.getByText("TaskOS")).toBeVisible();
+});
+
+test("manual capture reaches inbox and confirms into calendar", async ({ page }) => {
+  const messageTitle = "Jeff smoke task";
+  await page.goto("/calendar");
+  await page.getByRole("button", { name: "捕获" }).click();
+  await page.locator(".overlay-card textarea").fill(`${messageTitle} 请周五前完成，预计需要一小时。`);
+  await page.locator(".overlay-card").getByRole("button", { name: "捕获" }).click();
+
+  await page.waitForURL("**/inbox");
+  const draftButton = page.locator("button").filter({ hasText: messageTitle }).first();
+  await expect(draftButton).toBeVisible();
+  await draftButton.click();
+  await page.getByRole("button", { name: "确认并安排" }).click();
+  await page.locator(".action-panel").first().click();
+
+  await page.goto("/calendar");
+  await expect(page.locator(".block-schedule").filter({ hasText: messageTitle }).first()).toBeVisible();
+});
+
+test("settings tooltip and locale persistence work", async ({ page, request }) => {
+  await request.patch(`${API_BASE}/settings/language.ui_language`, {
+    data: { value_json: "zh-CN" },
+  });
+
+  try {
+    await page.goto("/calendar");
+    await page.getByRole("button", { name: "设置" }).click();
+    await page.getByRole("button", { name: "自动生成草稿" }).click();
+    await expect(page.locator(".tooltip-card")).toContainText(
+      "手动捕获或已连接来源进入系统后，是否自动调用分析流程生成 WorkItemDraft。",
+    );
+    await expect(page.getByText("Vault 路径")).toBeVisible();
+
+    await page.locator(".drawer select").first().selectOption("en-US");
+    await expect(page.getByRole("link", { name: "Calendar" })).toBeVisible();
+
+    await page.reload();
+    await expect(page.getByRole("link", { name: "Calendar" })).toBeVisible();
+    await page.getByRole("button", { name: "Settings" }).click();
+    await expect(page.getByText("Vault Path")).toBeVisible();
+    await page.getByRole("button", { name: "Auto Generate Drafts" }).click();
+    await expect(page.locator(".tooltip-card")).toContainText(
+      "Whether captured inputs automatically run through the analysis pipeline to create a WorkItemDraft.",
+    );
+  } finally {
+    await request.patch(`${API_BASE}/settings/language.ui_language`, {
+      data: { value_json: "zh-CN" },
+    });
+  }
+});
+
+test("control center connector instances expose enable and sync status", async ({ page, request }) => {
+  await request.patch(`${API_BASE}/connectors/instances/gmail:personal`, {
+    data: { enabled: false },
+  });
+
+  try {
+    await page.goto("/control-center");
+    const gmailCard = page.locator(".panel.subpanel").filter({ hasText: "Gmail" }).first();
+    await expect(gmailCard).toContainText("Capture: polling");
+    const enabledToggle = gmailCard.getByRole("checkbox");
+    await enabledToggle.click();
+    await expect(enabledToggle).toBeChecked();
+    await gmailCard.getByRole("button", { name: "Sync now" }).click();
+    await expect(gmailCard).toContainText("OAuth connection not configured yet.");
+    await expect(gmailCard).toContainText("error");
+  } finally {
+    await request.patch(`${API_BASE}/connectors/instances/gmail:personal`, {
+      data: { enabled: false },
+    });
+  }
+});
+
+test("logs drawer filters connector errors and opens related items", async ({ page, request }) => {
+  await request.patch(`${API_BASE}/settings/language.ui_language`, {
+    data: { value_json: "zh-CN" },
+  });
+  const inputResponse = await request.post(`${API_BASE}/inputs/manual`, {
+    data: {
+      raw_text: "Prepare the launch checklist by Friday.",
+      source_label: "Playwright Logs",
+      language: "en-US",
+    },
+  });
+  const input = await inputResponse.json();
+  const draftResponse = await request.post(`${API_BASE}/inputs/${input.input_id}/analyze`);
+  const draft = await draftResponse.json();
+  const confirmResponse = await request.post(`${API_BASE}/drafts/${draft.draft_id}/confirm`, {
+    data: { kind: "task", title: "Launch checklist", estimated_duration_min: 60 },
+  });
+  const workItem = await confirmResponse.json();
+
+  await request.patch(`${API_BASE}/connectors/instances/gmail:personal`, {
+    data: { enabled: true, polling_interval_min: 10 },
+  });
+
+  try {
+    await request.post(`${API_BASE}/connectors/instances/gmail:personal/sync-now`);
+
+    await page.goto("/calendar");
+    await page.getByRole("button", { name: "日志" }).click();
+    await page.getByLabel("来源连接器").selectOption("gmail");
+    await expect(page.locator(".drawer-wide")).toContainText("connector_polling_failed");
+
+    await page.getByLabel("来源连接器").selectOption("");
+    await page.getByLabel("关联对象 ID").fill(workItem.id);
+    await expect(page.locator(".drawer-wide")).toContainText("draft_confirmed");
+
+    await page.getByRole("button", { name: "打开事项" }).first().click();
+    await expect(page.locator(".overlay-card")).toContainText("Launch checklist");
+    await page.locator(".overlay-card").getByRole("button", { name: "取消" }).click();
+    await expect(page.getByRole("button", { name: "导出调试包" })).toBeVisible();
+  } finally {
+    await request.patch(`${API_BASE}/connectors/instances/gmail:personal`, {
+      data: { enabled: false },
+    });
+  }
+});
