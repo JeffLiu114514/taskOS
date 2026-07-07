@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type DataExportBundle, type HelpTooltipEntry, type LocalBackupRecord } from "../../api/client";
 import { useI18n } from "../../i18n";
+import { formatDateTimeForLocale } from "../../i18n/format";
 import { HelpTooltip } from "../help/HelpTooltip";
 import { indexTooltipRegistry } from "../../help/tooltipRegistry";
 import {
@@ -30,7 +31,7 @@ export function SettingsDrawer({
   open: boolean;
   onClose: () => void;
 }) {
-  const { t, setLocale } = useI18n();
+  const { locale, t, setLocale } = useI18n();
   const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
   const [syncNotice, setSyncNotice] = useState<SyncNotice | null>(null);
@@ -237,6 +238,7 @@ export function SettingsDrawer({
               loadedImportName={loadedImportName}
               loadedImportError={loadedImportError}
               backups={backupsQuery.data ?? []}
+              locale={locale}
               loadingBackups={backupsQuery.isPending}
               busy={
                 exportMutation.isPending ||
@@ -297,6 +299,7 @@ export function SettingsDrawer({
 
 function DataSyncPanel({
   t,
+  locale,
   notice,
   loadedImportBundle,
   loadedImportName,
@@ -311,6 +314,7 @@ function DataSyncPanel({
   onRestore,
 }: {
   t: Translator;
+  locale: "zh-CN" | "en-US";
   notice: SyncNotice | null;
   loadedImportBundle: DataExportBundle | null;
   loadedImportName: string;
@@ -381,7 +385,7 @@ function DataSyncPanel({
           <div key={backup.backup_id} className="settings-backup-row">
             <div className="compact-stack settings-backup-copy">
               <strong>{backup.file_name}</strong>
-              <span className="muted-text">{formatBackupMeta(backup)}</span>
+              <span className="muted-text">{formatBackupMeta(backup, locale)}</span>
               <span className="setting-key">{backup.file_path}</span>
             </div>
             <div className="compact-stack settings-backup-actions">
@@ -604,9 +608,9 @@ function extractBundleLocale(bundle: DataExportBundle): "zh-CN" | "en-US" {
   return locale === "en-US" ? "en-US" : "zh-CN";
 }
 
-function formatBackupMeta(backup: LocalBackupRecord): string {
+function formatBackupMeta(backup: LocalBackupRecord, locale: "zh-CN" | "en-US"): string {
   const sizeKb = Math.max(1, Math.round(backup.size_bytes / 1024));
-  return `${new Date(backup.exported_at).toLocaleString()} · ${sizeKb} KB`;
+  return `${formatDateTimeForLocale(locale, backup.exported_at)} · ${sizeKb} KB`;
 }
 
 function localizeI18nRecord(

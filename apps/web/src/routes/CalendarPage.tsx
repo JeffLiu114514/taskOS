@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { ConfirmedWorkItem, ScheduleBlock } from "@taskos/shared-schemas";
 import { useSearchParams } from "react-router-dom";
 import { api } from "../api/client";
+import { formatMonthDayForLocale, formatWeekdayForLocale } from "../i18n/format";
 import { WorkItemDrawer } from "../components/work-item/WorkItemDrawer";
 import { useI18n } from "../i18n";
 
@@ -25,7 +26,7 @@ function startOfWeek(date: Date) {
 }
 
 export function CalendarPage() {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const [selected, setSelected] = useState<SelectedState>(null);
   const [searchParams, setSearchParams] = useSearchParams();
   const workItemsQuery = useQuery({ queryKey: ["work-items"], queryFn: api.getWorkItems });
@@ -114,8 +115,8 @@ export function CalendarPage() {
               return (
                 <section key={key} className="day-column">
                   <header className="day-header">
-                    <strong>{day.toLocaleDateString(undefined, { weekday: "short" })}</strong>
-                    <span>{day.toLocaleDateString(undefined, { month: "short", day: "numeric" })}</span>
+                    <strong>{formatWeekdayForLocale(locale, day)}</strong>
+                    <span>{formatMonthDayForLocale(locale, day)}</span>
                   </header>
                   <div className="task-lane">
                     <div className="lane-title">{t("calendar.taskLane")}</div>

@@ -32,13 +32,19 @@ function getStorage(): Storage | null {
   }
 }
 
-function getStoredLocale(): Locale {
+function getStoredLocale(): Locale | null {
   const storage = getStorage();
   if (!storage) {
-    return "zh-CN";
+    return null;
   }
   const value = storage.getItem(LOCALE_STORAGE_KEY);
-  return value === "en-US" ? "en-US" : "zh-CN";
+  if (value === "en-US") {
+    return "en-US";
+  }
+  if (value === "zh-CN") {
+    return "zh-CN";
+  }
+  return null;
 }
 
 function persistLocale(locale: Locale) {
@@ -58,8 +64,10 @@ function getValue(dict: Record<string, unknown>, key: string): string {
 }
 
 export function I18nProvider({ children }: { children: React.ReactNode }) {
-  const [locale, setLocaleState] = useState<Locale>(() => getStoredLocale());
-  const hydratedFromSettings = useRef(false);
+  const storedLocale = useMemo(() => getStoredLocale(), []);
+  const [locale, setLocaleState] = useState<Locale>(() => storedLocale ?? "zh-CN");
+  const [bootstrapped, setBootstrapped] = useState(() => storedLocale !== null);
+  const pendingLocalLocale = useRef<Locale | null>(null);
   const settingsQuery = useQuery({
     queryKey: ["settings", "language.ui_language"],
     queryFn: async () => {
@@ -72,17 +80,38 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
   });
 
   useEffect(() => {
-    if (hydratedFromSettings.current || !settingsQuery.data) {
+    if (!settingsQuery.data) {
+      if (!bootstrapped && settingsQuery.isError) {
+        setBootstrapped(true);
+      }
       return;
     }
-    hydratedFromSettings.current = true;
-    setLocaleState(settingsQuery.data);
-    persistLocale(settingsQuery.data);
-  }, [settingsQuery.data]);
+    const serverLocale = settingsQuery.data;
+    if (!bootstrapped) {
+      pendingLocalLocale.current = null;
+      setLocaleState(serverLocale);
+      persistLocale(serverLocale);
+      setBootstrapped(true);
+      return;
+    }
+    if (pendingLocalLocale.current) {
+      if (serverLocale === pendingLocalLocale.current) {
+        pendingLocalLocale.current = null;
+      } else {
+        return;
+      }
+    }
+    if (serverLocale !== locale) {
+      setLocaleState(serverLocale);
+      persistLocale(serverLocale);
+    }
+  }, [bootstrapped, locale, settingsQuery.data, settingsQuery.isError]);
 
   function setLocale(locale: Locale) {
+    pendingLocalLocale.current = locale;
     setLocaleState(locale);
     persistLocale(locale);
+    setBootstrapped(true);
   }
 
   const value = useMemo(
@@ -93,6 +122,11 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
     }),
     [locale],
   );
+
+  if (!bootstrapped) {
+    return null;
+  }
+
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
 }
 

@@ -7,6 +7,24 @@ test("calendar shell loads", async ({ page }) => {
   await expect(page.getByText("TaskOS")).toBeVisible();
 });
 
+test("app boots with the persisted ui language from settings", async ({ page, request }) => {
+  await request.patch(`${API_BASE}/settings/language.ui_language`, {
+    data: { value_json: "en-US" },
+  });
+
+  try {
+    await page.goto("/calendar");
+    await expect(page.getByRole("link", { name: "Calendar" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Settings" })).toBeVisible();
+    await expect(page.getByText("Mon").first()).toBeVisible();
+    await expect(page.getByRole("link", { name: "日历" })).toHaveCount(0);
+  } finally {
+    await request.patch(`${API_BASE}/settings/language.ui_language`, {
+      data: { value_json: "zh-CN" },
+    });
+  }
+});
+
 test("manual capture reaches inbox and confirms into calendar", async ({ page }) => {
   const messageTitle = "Jeff smoke task";
   await page.goto("/calendar");

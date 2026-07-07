@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom";
 import type { ConfirmedWorkItem, ScheduleBlock } from "@taskos/shared-schemas";
 import { api, type ScheduleOption } from "../../api/client";
 import { useI18n } from "../../i18n";
+import { formatDateTimeForLocale, formatTimeForLocale } from "../../i18n/format";
 import { ScheduleOptionsOverlay } from "../scheduler/ScheduleOptionsOverlay";
 import { ConstraintPanel } from "./ConstraintPanel";
 import { SourcePanel } from "./SourcePanel";
@@ -29,7 +30,7 @@ export function WorkItemDrawer({
   selected: SelectedItem | null;
   onClose: () => void;
 }) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [options, setOptions] = useState<ScheduleOption[] | null>(null);
@@ -165,15 +166,15 @@ export function WorkItemDrawer({
               <div className="key-value-grid">
                 <div>
                   <span className="muted-text">{t("workItem.deadline")}</span>
-                  <strong>{formatDateTime(selected.item.deadline_at, t("workItem.none"))}</strong>
+                  <strong>{formatDateTime(selected.item.deadline_at, t("workItem.none"), locale)}</strong>
                 </div>
                 <div>
                   <span className="muted-text">{t("workItem.startTime")}</span>
-                  <strong>{formatDateTime(selected.item.start_at, t("workItem.notFixed"))}</strong>
+                  <strong>{formatDateTime(selected.item.start_at, t("workItem.notFixed"), locale)}</strong>
                 </div>
                 <div>
                   <span className="muted-text">{t("workItem.endTime")}</span>
-                  <strong>{formatDateTime(selected.item.end_at, t("workItem.notFixed"))}</strong>
+                  <strong>{formatDateTime(selected.item.end_at, t("workItem.notFixed"), locale)}</strong>
                 </div>
               </div>
             </section>
@@ -237,7 +238,7 @@ export function WorkItemDrawer({
             <HistoryPanel
               rows={[
                 { label: t("workItem.provenanceSource"), value: stringOrFallback(selected.item.provenance.source, t("workItem.unknown")) },
-                { label: t("workItem.confirmedAt"), value: formatDateTime(selected.item.provenance.confirmed_at, t("workItem.none")) },
+                { label: t("workItem.confirmedAt"), value: formatDateTime(selected.item.provenance.confirmed_at, t("workItem.none"), locale) },
                 { label: t("workItem.sourceInputIds"), value: getStringList(selected.item.provenance.source_input_ids).join(", ") || t("workItem.none") },
               ]}
             />
@@ -249,11 +250,11 @@ export function WorkItemDrawer({
               <div className="key-value-grid">
                 <div>
                   <span className="muted-text">{t("workItem.startTime")}</span>
-                  <strong>{formatDateTime(currentBlock.start_at, t("workItem.none"))}</strong>
+                  <strong>{formatDateTime(currentBlock.start_at, t("workItem.none"), locale)}</strong>
                 </div>
                 <div>
                   <span className="muted-text">{t("workItem.endTime")}</span>
-                  <strong>{formatDateTime(currentBlock.end_at, t("workItem.none"))}</strong>
+                  <strong>{formatDateTime(currentBlock.end_at, t("workItem.none"), locale)}</strong>
                 </div>
                 <div>
                   <span className="muted-text">{t("workItem.status")}</span>
@@ -379,7 +380,7 @@ function CalendarPublishPanel({
   onOpenSources: () => void;
   busy: boolean;
 }) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
 
   return (
     <section className="drawer-section stack">
@@ -406,7 +407,7 @@ function CalendarPublishPanel({
         {publishedCalendar?.published_at ? (
           <div>
             <span className="muted-text">{t("workItem.publishedAt")}</span>
-            <strong>{formatDateTime(publishedCalendar.published_at, t("workItem.none"))}</strong>
+            <strong>{formatDateTime(publishedCalendar.published_at, t("workItem.none"), locale)}</strong>
           </div>
         ) : null}
       </div>
@@ -459,7 +460,7 @@ function PublishConfirmOverlay({
   onClose: () => void;
   onConfirm: () => void;
 }) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
 
   return (
     <div className="overlay-backdrop">
@@ -487,7 +488,7 @@ function PublishConfirmOverlay({
           <div>
             <span className="muted-text">{t("workItem.when")}</span>
             <strong>
-              {new Date(block.start_at).toLocaleString()} - {new Date(block.end_at).toLocaleTimeString()}
+              {formatDateTimeForLocale(locale, block.start_at)} - {formatTimeForLocale(locale, block.end_at)}
             </strong>
           </div>
         </div>
@@ -565,11 +566,11 @@ function stringOrFallback(value: unknown, fallback: string) {
   return typeof value === "string" && value.length > 0 ? value : fallback;
 }
 
-function formatDateTime(value: unknown, fallback: string) {
+function formatDateTime(value: unknown, fallback: string, locale: "zh-CN" | "en-US") {
   if (typeof value !== "string" || !value) {
     return fallback;
   }
-  return new Date(value).toLocaleString();
+  return formatDateTimeForLocale(locale, value);
 }
 
 function getObject(value: unknown): Record<string, unknown> {

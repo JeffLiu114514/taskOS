@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { ScheduleOption } from "../../api/client";
 import { api } from "../../api/client";
 import { useI18n } from "../../i18n";
+import { formatDateTimeForLocale, formatTimeForLocale } from "../../i18n/format";
 
 export function ScheduleOptionsOverlay({
   workItemId,
@@ -12,7 +13,7 @@ export function ScheduleOptionsOverlay({
   options: ScheduleOption[];
   onClose: () => void;
 }) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const queryClient = useQueryClient();
   const mutation = useMutation({
     mutationFn: (option: ScheduleOption) => api.scheduleTask(workItemId, option),
@@ -44,7 +45,7 @@ export function ScheduleOptionsOverlay({
               onClick={() => mutation.mutate(option)}
             >
               <strong>
-                {new Date(option.start_at).toLocaleString()} - {new Date(option.end_at).toLocaleTimeString()}
+                {formatDateTimeForLocale(locale, option.start_at)} - {formatTimeForLocale(locale, option.end_at)}
               </strong>
               <span>{option.reason_codes.join(", ")}</span>
             </button>

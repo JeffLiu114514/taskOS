@@ -8,7 +8,7 @@ import enUS from "./i18n/locales/en-US.json";
 import zhCN from "./i18n/locales/zh-CN.json";
 
 describe("App", () => {
-  it("renders the shell navigation", () => {
+  it("renders the shell navigation", async () => {
     render(
       <QueryClientProvider client={new QueryClient()}>
         <I18nProvider>
@@ -19,10 +19,10 @@ describe("App", () => {
       </QueryClientProvider>,
     );
 
-    expect(screen.getByText("TaskOS")).toBeTruthy();
+    expect(await screen.findByText("TaskOS")).toBeTruthy();
   });
 
-  it("opens settings and logs from desktop bridge events", () => {
+  it("opens settings and logs from desktop bridge events", async () => {
     render(
       <QueryClientProvider client={new QueryClient()}>
         <I18nProvider>
@@ -33,6 +33,7 @@ describe("App", () => {
       </QueryClientProvider>,
     );
 
+    await screen.findByText("TaskOS");
     fireEvent(window, new Event("taskos:open-settings"));
     expect(screen.getAllByText("设置").length).toBeGreaterThan(1);
 

@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { api, type ConnectorManifest, type LogFilters } from "../../api/client";
 import { useI18n } from "../../i18n";
+import { formatDateTimeForLocale } from "../../i18n/format";
 
 type LogRecord = Awaited<ReturnType<typeof api.getLogs>>[number];
 
@@ -13,7 +14,7 @@ export function LogsDrawer({
   open: boolean;
   onClose: () => void;
 }) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const navigate = useNavigate();
   const [severity, setSeverity] = useState("");
   const [stage, setStage] = useState("");
@@ -145,7 +146,7 @@ export function LogsDrawer({
                   {connectorLabel ? <span className="badge">{connectorLabel}</span> : null}
                 </span>
               </summary>
-              <p className="muted-text log-record-meta">{new Date(event.timestamp).toLocaleString()}</p>
+              <p className="muted-text log-record-meta">{formatDateTimeForLocale(locale, event.timestamp)}</p>
               {relatedEntries.length ? (
                 <div className="compact-stack">
                   <strong>{t("logs.relatedId")}</strong>

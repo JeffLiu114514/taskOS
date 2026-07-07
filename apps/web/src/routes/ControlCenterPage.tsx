@@ -8,6 +8,7 @@ import {
   type HelpTooltipEntry,
 } from "../api/client";
 import { useI18n } from "../i18n";
+import { formatDateTimeForLocale } from "../i18n/format";
 import { HelpTooltip } from "../components/help/HelpTooltip";
 import { indexTooltipRegistry } from "../help/tooltipRegistry";
 
@@ -35,7 +36,7 @@ type AvailableCalendarOption = {
 };
 
 export function ControlCenterPage() {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const [tab, setTab] = useState<"sources" | "rules" | "models">("sources");
   const [selectedInstanceId, setSelectedInstanceId] = useState<string | null>(null);
   const queryClient = useQueryClient();
@@ -432,7 +433,7 @@ export function ControlCenterPage() {
                 <span className="muted-text">{t("controlCenter.lastSync")}</span>
                 <strong>
                   {modelStatusQuery.data?.ollama?.checked_at
-                    ? new Date(modelStatusQuery.data.ollama.checked_at).toLocaleString()
+                    ? formatDateTimeForLocale(locale, modelStatusQuery.data.ollama.checked_at)
                     : "-"}
                 </strong>
               </div>
@@ -465,7 +466,7 @@ function SourceDetailPanel({
   onAuthAction: (action: "connect" | "disconnect" | "reauth") => void;
   authPending: boolean;
 }) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const sourcePrefix = getSourceSettingPrefix(instance.id);
   const rawRetention = Number(settingsMap.get("privacy.raw_snapshot_retention_days") ?? 30);
   const pollingValue = String(instance.polling_interval_min ?? 15);
@@ -730,7 +731,7 @@ function GmailOAuthPanel({
   settingsMap: Map<string, unknown>;
   authState: SourceAuthState;
 }) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const queryClient = useQueryClient();
   const [clientId, setClientId] = useState(
     String(settingsMap.get(`${sourcePrefix}.oauth_client_id`) ?? ""),
@@ -876,7 +877,7 @@ function GmailOAuthPanel({
           </div>
           <div>
             <span className="muted-text">{t("controlCenter.oauthExpiresAt")}</span>
-            <strong>{new Date(session.expires_at).toLocaleString()}</strong>
+            <strong>{formatDateTimeForLocale(locale, session.expires_at)}</strong>
           </div>
         </div>
       ) : null}
@@ -893,7 +894,7 @@ function GoogleCalendarOAuthPanel({
   settingsMap: Map<string, unknown>;
   authState: SourceAuthState;
 }) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const queryClient = useQueryClient();
   const [clientId, setClientId] = useState(
     String(settingsMap.get(`${sourcePrefix}.oauth_client_id`) ?? ""),
@@ -1045,7 +1046,7 @@ function GoogleCalendarOAuthPanel({
           </div>
           <div>
             <span className="muted-text">{t("controlCenter.oauthExpiresAt")}</span>
-            <strong>{new Date(session.expires_at).toLocaleString()}</strong>
+            <strong>{formatDateTimeForLocale(locale, session.expires_at)}</strong>
           </div>
         </div>
       ) : null}
