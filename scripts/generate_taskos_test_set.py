@@ -229,6 +229,50 @@ def build_cases() -> dict:
                 },
             },
             {
+                "id": "gmail_oauth_sync_disconnect_clears_secret",
+                "kind": "connector_gmail_oauth_flow",
+                "actions": [
+                    {
+                        "type": "start_gmail_oauth",
+                        "client_id": "gmail-client-id",
+                        "client_secret": "gmail-client-secret",
+                        "login_hint": "owner@example.com",
+                    },
+                    {"type": "finish_gmail_oauth", "code": "auth-code-1"},
+                    {"type": "sync_gmail"},
+                    {"type": "export_data"},
+                    {"type": "disconnect_gmail"},
+                ],
+                "expected": {
+                    "auth_state_after_finish": "oauth_connected",
+                    "auth_state_after_disconnect": "disconnected",
+                    "session_status_after_finish": "connected",
+                    "account_email": "owner@example.com",
+                    "oauth_client_id": "gmail-client-id",
+                    "secret_ref_backend": "memory",
+                    "input_count": 1,
+                    "draft_count": 1,
+                    "work_item_count": 0,
+                    "input_provider_event_id": "msg-1",
+                    "draft_title": "Review Gmail: Q3 recap",
+                    "previous_messages_count": 1,
+                    "sensitive_strings": [
+                        "ya29.access-token",
+                        "1//refresh-token",
+                        "gmail-client-secret",
+                    ],
+                    "logs": {
+                        "stages": [
+                            "connector_polling_started",
+                            "gmail_input_upserted",
+                            "gmail_draft_upserted",
+                            "connector_polling_completed",
+                            "connector_auth_disconnected",
+                        ]
+                    },
+                },
+            },
+            {
                 "id": "google_calendar_auto_import_on_locked_event",
                 "kind": "connector_google_calendar_flow",
                 "preconditions": {

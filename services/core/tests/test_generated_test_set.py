@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+from test_api import install_gmail_mock_transport
 
 from app.db.models import (
     ActiveRuleModel,
@@ -23,7 +24,7 @@ from app.db.models import (
 )
 from app.db.session import SessionLocal, init_db
 from app.main import app
-from app.security.secret_store import reset_secret_store
+from app.security.secret_store import SecretReference, get_secret_store, reset_secret_store
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 TEST_SET_PATH = REPO_ROOT / ".local" / "generated-test-sets" / "taskos-mvp-minimal.json"
@@ -58,7 +59,7 @@ def load_generated_suite() -> dict:
 
 
 @pytest.mark.parametrize("case", load_generated_suite()["cases"], ids=lambda case: case["id"])
-def test_generated_minimal_suite(case: dict) -> None:
+def test_generated_minimal_suite(case: dict, monkeypatch: pytest.MonkeyPatch) -> None:
     reset_db()
     client = TestClient(app)
 
@@ -72,6 +73,8 @@ def test_generated_minimal_suite(case: dict) -> None:
         pytest.skip("UI-only generated case is verified through Playwright.")
     elif case["kind"] == "connector_gmail_flow":
         run_connector_gmail_case(client, case)
+    elif case["kind"] == "connector_gmail_oauth_flow":
+        run_connector_gmail_oauth_case(client, case, monkeypatch)
     elif case["kind"] == "connector_google_calendar_flow":
         run_connector_google_calendar_case(client, case)
     elif case["kind"] == "data_sync_flow":
@@ -254,6 +257,123 @@ def run_connector_gmail_case(client: TestClient, case: dict) -> None:
     assert_log_stages(client, case["expected"].get("logs", {}).get("stages", []))
 
 
+def run_connector_gmail_oauth_case(
+    client: TestClient,
+    case: dict,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    install_gmail_mock_transport(monkeypatch)
+
+    session_id = None
+    secret_ref_payload = None
+    export_bundle = None
+    raw_secret = None
+
+    for action in case["actions"]:
+        if action["type"] == "start_gmail_oauth":
+            start_response = client.post(
+                "/connectors/gmail/oauth/start",
+                json={
+                    "client_id": action["client_id"],
+                    "client_secret": action["client_secret"],
+                    "login_hint": action["login_hint"],
+                },
+            )
+            assert start_response.status_code == 200
+            session_id = start_response.json()["auth_session_id"]
+        elif action["type"] == "finish_gmail_oauth":
+            assert session_id is not None
+            finish_response = client.post(
+                f"/connectors/gmail/oauth/sessions/{session_id}/finish",
+                json={"code": action["code"]},
+            )
+            assert finish_response.status_code == 200
+            assert (
+                finish_response.json()["auth_state"] == case["expected"]["auth_state_after_finish"]
+            )
+            assert finish_response.json()["account_email"] == case["expected"]["account_email"]
+
+            status_response = client.get(f"/connectors/gmail/oauth/sessions/{session_id}")
+            assert status_response.status_code == 200
+            assert (
+                status_response.json()["status"] == case["expected"]["session_status_after_finish"]
+            )
+            assert status_response.json()["account_email"] == case["expected"]["account_email"]
+
+            oauth_client_id_response = client.get(
+                "/settings/sources.gmail.personal.oauth_client_id"
+            )
+            assert oauth_client_id_response.status_code == 200
+            assert (
+                oauth_client_id_response.json()["value_json"] == case["expected"]["oauth_client_id"]
+            )
+
+            secret_ref_response = client.get("/settings/sources.gmail.personal.secret_ref")
+            assert secret_ref_response.status_code == 200
+            secret_ref_payload = secret_ref_response.json()["value_json"]
+            assert secret_ref_payload["backend"] == case["expected"]["secret_ref_backend"]
+            for sensitive_value in case["expected"]["sensitive_strings"]:
+                assert sensitive_value not in json.dumps(secret_ref_payload)
+
+            raw_secret = get_secret_store().get(SecretReference(**secret_ref_payload))
+            assert raw_secret is not None
+        elif action["type"] == "sync_gmail":
+            sync_response = client.post("/connectors/instances/gmail:personal/sync-now")
+            assert sync_response.status_code == 200
+            assert sync_response.json()["outcome"] == "success"
+        elif action["type"] == "export_data":
+            export_response = client.get("/data/export")
+            assert export_response.status_code == 200
+            export_bundle = export_response.json()
+        elif action["type"] == "disconnect_gmail":
+            assert secret_ref_payload is not None
+            disconnect_response = client.post("/connectors/gmail/disconnect")
+            assert disconnect_response.status_code == 200
+            assert (
+                disconnect_response.json()["auth_state"]
+                == case["expected"]["auth_state_after_disconnect"]
+            )
+
+            secret_ref_after = client.get("/settings/sources.gmail.personal.secret_ref")
+            assert secret_ref_after.status_code == 200
+            assert secret_ref_after.json()["value_json"] is None
+            assert get_secret_store().get(SecretReference(**secret_ref_payload)) is None
+        else:
+            raise AssertionError(f"Unsupported Gmail OAuth action: {action['type']}")
+
+    assert raw_secret is not None
+    assert export_bundle is not None
+
+    inputs = [
+        item for item in client.get("/inputs").json() if item["source"]["connector_id"] == "gmail"
+    ]
+    drafts = [
+        item
+        for item in client.get("/drafts?status=pending_review").json()
+        if item["traceability"].get("provider_message_id")
+    ]
+    assert len(inputs) == case["expected"]["input_count"]
+    assert len(drafts) == case["expected"]["draft_count"]
+    assert len(client.get("/work-items").json()) == case["expected"]["work_item_count"]
+    assert inputs[0]["source"]["provider_event_id"] == case["expected"]["input_provider_event_id"]
+    assert drafts[0]["title"]["value"] == case["expected"]["draft_title"]
+    assert len(drafts[0]["source_input_ids"]) == 1
+    input_row = next(
+        item for item in inputs if item["input_id"] == drafts[0]["source_input_ids"][0]
+    )
+    assert (
+        len(input_row["thread"]["previous_messages"]) == case["expected"]["previous_messages_count"]
+    )
+
+    logs_snapshot = json.dumps(client.get("/logs").json())
+    export_snapshot = json.dumps(export_bundle)
+    for sensitive_value in case["expected"]["sensitive_strings"]:
+        assert sensitive_value not in logs_snapshot
+        assert sensitive_value not in export_snapshot
+
+    assert_log_stages(client, case["expected"].get("logs", {}).get("stages", []))
+
+
 def run_connector_google_calendar_case(client: TestClient, case: dict) -> None:
     preconditions = case.get("preconditions", {})
     if preconditions.get("connect"):
@@ -270,9 +390,7 @@ def run_connector_google_calendar_case(client: TestClient, case: dict) -> None:
             assert sync_response.status_code == 200
             assert sync_response.json()["outcome"] == "success"
         else:
-            raise AssertionError(
-                f"Unsupported Google Calendar connector action: {action['type']}"
-            )
+            raise AssertionError(f"Unsupported Google Calendar connector action: {action['type']}")
 
     inputs = [
         item
@@ -304,8 +422,7 @@ def run_connector_google_calendar_case(client: TestClient, case: dict) -> None:
         assert work_item["status"] == case["expected"]["work_item_status"]
         assert work_item["locked"] is case["expected"]["work_item_locked"]
         assert (
-            case["expected"]["source_label_contains"]
-            in work_item["traceability"]["source_label"]
+            case["expected"]["source_label_contains"] in work_item["traceability"]["source_label"]
         )
         assert case["expected"]["deep_link_contains"] in work_item["traceability"]["deep_link"]
     if drafts:
@@ -313,10 +430,7 @@ def run_connector_google_calendar_case(client: TestClient, case: dict) -> None:
         assert draft["title"]["value"] == case["expected"]["draft_title"]
         assert draft["candidate_kind"] == case["expected"]["draft_kind"]
         assert draft["status"] == case["expected"]["draft_status"]
-        assert (
-            case["expected"]["source_label_contains"]
-            in draft["traceability"]["source_label"]
-        )
+        assert case["expected"]["source_label_contains"] in draft["traceability"]["source_label"]
         assert case["expected"]["deep_link_contains"] in draft["traceability"]["deep_link"]
 
     assert_log_stages(client, case["expected"].get("logs", {}).get("stages", []))
