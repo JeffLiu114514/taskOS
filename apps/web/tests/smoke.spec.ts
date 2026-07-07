@@ -142,6 +142,66 @@ test("control center connector instances expose enable and sync status", async (
   }
 });
 
+test("gmail sync imports a review draft into inbox when source auto drafts are on", async ({ page, request }) => {
+  const label = `vip_${Date.now() % 100000}`;
+  const labelDisplay = label
+    .split(/[_-]/)
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(" ");
+  const expectedTitle = `Reply to ${labelDisplay} vendor renewal`;
+
+  await request.patch(`${API_BASE}/settings/language.ui_language`, {
+    data: { value_json: "zh-CN" },
+  });
+  await request.patch(`${API_BASE}/settings/sources.gmail.personal.include_labels`, {
+    data: { value_json: [label] },
+  });
+  await request.patch(`${API_BASE}/settings/sources.gmail.personal.fetch_thread_context`, {
+    data: { value_json: true },
+  });
+  await request.patch(`${API_BASE}/settings/sources.gmail.personal.auto_generate_drafts`, {
+    data: { value_json: true },
+  });
+  await request.post(`${API_BASE}/connectors/gmail/connect`);
+
+  try {
+    await page.goto("/control-center");
+    const gmailCard = page.locator(".source-card").filter({ hasText: "Gmail" }).first();
+    await gmailCard.getByRole("button", { name: "立即同步" }).click();
+
+    await expect
+      .poll(async () => {
+        const response = await request.get(`${API_BASE}/drafts?status=pending_review`);
+        const drafts = await response.json();
+        return drafts.some((draft: { title: { value: string } }) => draft.title.value === expectedTitle);
+      })
+      .toBeTruthy();
+
+    await page.goto("/inbox");
+    const draftButton = page.locator("button").filter({ hasText: expectedTitle }).first();
+    await expect(draftButton).toBeVisible();
+    await draftButton.click();
+    await expect(page.locator(".drawer-section").filter({ hasText: "来源标签" }).first()).toContainText(
+      `Gmail / Client ${labelDisplay} / ${labelDisplay} vendor renewal`,
+    );
+    await expect(page.locator(".source-snapshot").first()).toContainText("vendor renewal summary");
+  } finally {
+    try {
+      await request.post(`${API_BASE}/connectors/gmail/disconnect`);
+      await request.patch(`${API_BASE}/settings/sources.gmail.personal.include_labels`, {
+        data: { value_json: ["INBOX"] },
+      });
+      await request.patch(`${API_BASE}/settings/sources.gmail.personal.fetch_thread_context`, {
+        data: { value_json: true },
+      });
+      await request.patch(`${API_BASE}/settings/sources.gmail.personal.auto_generate_drafts`, {
+        data: { value_json: true },
+      });
+    } catch {}
+  }
+});
+
 test("google calendar sync imports a locked event into calendar when auto import is on", async ({ page, request }) => {
   const calendarId = `Alpha${Date.now() % 100000}`;
   const expectedTitle = `${calendarId} sync review`;

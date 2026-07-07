@@ -187,6 +187,185 @@ def test_publish_and_unpublish_schedule_block_persist_stub_state() -> None:
     assert any(event["stage"] == "calendar_publish_removed" for event in logs)
 
 
+def test_gmail_sync_connected_source_creates_pending_review_draft() -> None:
+    reset_db()
+    client = TestClient(app)
+
+    connect_response = client.post("/connectors/gmail/connect")
+    assert connect_response.status_code == 200
+    client.patch(
+        "/settings/sources.gmail.personal.include_labels",
+        json={"value_json": ["vip_clients"]},
+    )
+    client.patch(
+        "/settings/sources.gmail.personal.fetch_thread_context",
+        json={"value_json": True},
+    )
+    client.patch(
+        "/settings/sources.gmail.personal.auto_generate_drafts",
+        json={"value_json": True},
+    )
+
+    sync_response = client.post("/connectors/instances/gmail:personal/sync-now")
+    assert sync_response.status_code == 200
+    assert sync_response.json()["outcome"] == "success"
+
+    inputs = [
+        item for item in client.get("/inputs").json() if item["source"]["connector_id"] == "gmail"
+    ]
+    assert len(inputs) == 1
+    input_row = inputs[0]
+    assert input_row["source"]["provider_event_id"] == "gmail-stub-0"
+    assert input_row["thread"]["thread_title"] == "Vip Clients vendor renewal"
+    assert len(input_row["thread"]["previous_messages"]) == 2
+    assert input_row["traceability"]["deep_link"]
+
+    drafts = client.get("/drafts?status=pending_review").json()
+    assert len(drafts) == 1
+    draft = drafts[0]
+    assert draft["title"]["value"] == "Reply to Vip Clients vendor renewal"
+    assert draft["requester"]["value"] == "Client Vip Clients"
+    assert draft["traceability"]["provider_message_id"] == "gmail-stub-0"
+    assert draft["evidence"][0]["quote"].startswith("Client Vip Clients asked you to send")
+
+    assert client.get("/work-items").json() == []
+
+
+def test_gmail_sync_source_auto_generate_off_persists_only_canonical_input() -> None:
+    reset_db()
+    client = TestClient(app)
+
+    connect_response = client.post("/connectors/gmail/connect")
+    assert connect_response.status_code == 200
+    client.patch(
+        "/settings/sources.gmail.personal.include_labels",
+        json={"value_json": ["budget_follow_up"]},
+    )
+    client.patch(
+        "/settings/sources.gmail.personal.auto_generate_drafts",
+        json={"value_json": False},
+    )
+    client.patch("/settings/automation.auto_generate_drafts", json={"value_json": True})
+
+    sync_response = client.post("/connectors/instances/gmail:personal/sync-now")
+    assert sync_response.status_code == 200
+    assert sync_response.json()["outcome"] == "success"
+
+    inputs = [
+        item for item in client.get("/inputs").json() if item["source"]["connector_id"] == "gmail"
+    ]
+    assert len(inputs) == 1
+    assert inputs[0]["traceability"]["provider_message_id"] == "gmail-stub-0"
+
+    assert client.get("/drafts?status=pending_review").json() == []
+    assert client.get("/work-items").json() == []
+
+    status = client.get("/connectors/status").json()
+    gmail_status = next(item for item in status if item["connector_id"] == "gmail")
+    assert gmail_status["status"] == "enabled"
+    assert gmail_status["last_error"] is None
+
+
+def test_gmail_sync_fetch_thread_context_toggle_updates_canonical_input() -> None:
+    reset_db()
+    client = TestClient(app)
+
+    connect_response = client.post("/connectors/gmail/connect")
+    assert connect_response.status_code == 200
+    client.patch(
+        "/settings/sources.gmail.personal.include_labels",
+        json={"value_json": ["roadmap_recap"]},
+    )
+    client.patch(
+        "/settings/sources.gmail.personal.fetch_thread_context",
+        json={"value_json": False},
+    )
+
+    first_sync = client.post("/connectors/instances/gmail:personal/sync-now")
+    assert first_sync.status_code == 200
+    first_input = next(
+        item
+        for item in client.get("/inputs").json()
+        if item["source"]["connector_id"] == "gmail"
+        and item["source"]["provider_event_id"] == "gmail-stub-0"
+    )
+    assert first_input["visibility"]["thread_fidelity"] == "single_message"
+    assert first_input["thread"]["previous_messages"] == []
+
+    client.patch(
+        "/settings/sources.gmail.personal.fetch_thread_context",
+        json={"value_json": True},
+    )
+    second_sync = client.post("/connectors/instances/gmail:personal/sync-now")
+    assert second_sync.status_code == 200
+    second_input = next(
+        item
+        for item in client.get("/inputs").json()
+        if item["source"]["connector_id"] == "gmail"
+        and item["source"]["provider_event_id"] == "gmail-stub-0"
+    )
+    assert second_input["input_id"] == first_input["input_id"]
+    assert second_input["visibility"]["thread_fidelity"] == "full_thread"
+    assert len(second_input["thread"]["previous_messages"]) == 2
+
+
+def test_gmail_sync_dedupes_and_updates_existing_input_and_draft_on_repoll() -> None:
+    reset_db()
+    client = TestClient(app)
+
+    connect_response = client.post("/connectors/gmail/connect")
+    assert connect_response.status_code == 200
+    client.patch(
+        "/settings/sources.gmail.personal.include_labels",
+        json={"value_json": ["alpha"]},
+    )
+
+    first_sync = client.post("/connectors/instances/gmail:personal/sync-now")
+    assert first_sync.status_code == 200
+    first_input = next(
+        item
+        for item in client.get("/inputs").json()
+        if item["source"]["connector_id"] == "gmail"
+        and item["source"]["provider_event_id"] == "gmail-stub-0"
+    )
+    first_draft = next(
+        item
+        for item in client.get("/drafts?status=pending_review").json()
+        if item["traceability"]["provider_message_id"] == "gmail-stub-0"
+    )
+
+    client.patch(
+        "/settings/sources.gmail.personal.include_labels",
+        json={"value_json": ["focus"]},
+    )
+    second_sync = client.post("/connectors/instances/gmail:personal/sync-now")
+    assert second_sync.status_code == 200
+
+    updated_inputs = [
+        item
+        for item in client.get("/inputs").json()
+        if item["source"]["connector_id"] == "gmail"
+        and item["source"]["provider_event_id"] == "gmail-stub-0"
+    ]
+    assert len(updated_inputs) == 1
+    updated_input = updated_inputs[0]
+    assert updated_input["input_id"] == first_input["input_id"]
+    assert updated_input["thread"]["thread_title"] == "Focus vendor renewal"
+    assert (
+        updated_input["source"]["provider_revision"] != first_input["source"]["provider_revision"]
+    )
+
+    updated_drafts = [
+        item
+        for item in client.get("/drafts?status=pending_review").json()
+        if item["traceability"]["provider_message_id"] == "gmail-stub-0"
+    ]
+    assert len(updated_drafts) == 1
+    updated_draft = updated_drafts[0]
+    assert updated_draft["draft_id"] == first_draft["draft_id"]
+    assert updated_draft["title"]["value"] == "Reply to Focus vendor renewal"
+
+
 def test_google_calendar_sync_imports_locked_events_when_auto_import_is_on() -> None:
     reset_db()
     client = TestClient(app)

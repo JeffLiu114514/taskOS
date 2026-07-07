@@ -115,7 +115,7 @@ export function CalendarPage() {
                 <section key={key} className="day-column">
                   <header className="day-header">
                     <strong>{day.toLocaleDateString(undefined, { weekday: "short" })}</strong>
-                    <span>{day.toLocaleDateString()}</span>
+                    <span>{day.toLocaleDateString(undefined, { month: "short", day: "numeric" })}</span>
                   </header>
                   <div className="task-lane">
                     <div className="lane-title">{t("calendar.taskLane")}</div>

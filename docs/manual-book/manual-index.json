@@ -347,7 +347,7 @@
         "最后再决定是否启用来源和立即同步。"
       ],
       "caveats": [
-        "当前仓库只提供本地 placeholder connection；真实 OAuth 仍需后续接入。"
+        "当前仓库仍使用本地 placeholder connection 和 stub sync；真实 OAuth 仍需后续接入。"
       ],
       "related_entries": [
         "manual.logs.debug_connector",

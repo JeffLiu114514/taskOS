@@ -80,7 +80,10 @@ def build_cases() -> dict:
                         "status": "ready",
                         "title_contains": "开会",
                     },
-                    "schedule_error": {"status_code": 400, "error_code": "not_schedulable"},
+                    "schedule_error": {
+                        "status_code": 400,
+                        "error_code": "not_schedulable",
+                    },
                     "logs": {"stages": ["draft_confirmed"]},
                 },
             },
@@ -125,11 +128,66 @@ def build_cases() -> dict:
                 },
             },
             {
+                "id": "gmail_stub_sync_creates_draft",
+                "kind": "connector_gmail_flow",
+                "preconditions": {
+                    "connect": True,
+                    "settings": {
+                        "sources.gmail.personal.include_labels": ["vip_clients"],
+                        "sources.gmail.personal.fetch_thread_context": True,
+                        "sources.gmail.personal.auto_generate_drafts": True,
+                        "automation.auto_generate_drafts": True,
+                    },
+                },
+                "actions": [{"type": "sync_gmail"}],
+                "expected": {
+                    "input_count": 1,
+                    "draft_count": 1,
+                    "work_item_count": 0,
+                    "input_provider_event_id": "gmail-stub-0",
+                    "draft_title": "Reply to Vip Clients vendor renewal",
+                    "previous_messages_count": 2,
+                    "logs": {
+                        "stages": [
+                            "connector_polling_started",
+                            "gmail_input_upserted",
+                            "gmail_draft_upserted",
+                            "connector_polling_completed",
+                        ]
+                    },
+                },
+            },
+            {
+                "id": "gmail_stub_sync_input_only_when_source_auto_drafts_off",
+                "kind": "connector_gmail_flow",
+                "preconditions": {
+                    "connect": True,
+                    "settings": {
+                        "sources.gmail.personal.include_labels": ["budget_follow_up"],
+                        "sources.gmail.personal.fetch_thread_context": True,
+                        "sources.gmail.personal.auto_generate_drafts": False,
+                        "automation.auto_generate_drafts": True,
+                    },
+                },
+                "actions": [{"type": "sync_gmail"}],
+                "expected": {
+                    "input_count": 1,
+                    "draft_count": 0,
+                    "work_item_count": 0,
+                    "input_provider_event_id": "gmail-stub-0",
+                    "logs": {
+                        "stages": [
+                            "connector_polling_started",
+                            "gmail_input_upserted",
+                            "connector_polling_completed",
+                        ]
+                    },
+                },
+            },
+            {
                 "id": "preference_rule_activation",
                 "kind": "preference_rule_flow",
-                "input": {
-                    "text": "上午 9 到 11 点留给 deep work，不要排会议。"
-                },
+                "input": {"text": "上午 9 到 11 点留给 deep work，不要排会议。"},
                 "actions": [
                     {"type": "send_preference"},
                     {"type": "confirm_rule"},
@@ -150,7 +208,9 @@ def main() -> None:
     output_dir = repo_root / ".local" / "generated-test-sets"
     output_dir.mkdir(parents=True, exist_ok=True)
     output_path = output_dir / "taskos-mvp-minimal.json"
-    output_path.write_text(json.dumps(build_cases(), indent=2, ensure_ascii=True) + "\n", encoding="utf-8")
+    output_path.write_text(
+        json.dumps(build_cases(), indent=2, ensure_ascii=True) + "\n", encoding="utf-8"
+    )
     print(output_path)
 
 

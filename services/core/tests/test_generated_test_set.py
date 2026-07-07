@@ -69,6 +69,8 @@ def test_generated_minimal_suite(case: dict) -> None:
         run_preference_rule_case(client, case)
     elif case["kind"] == "ui_capture_setting_boundary":
         pytest.skip("UI-only generated case is verified through Playwright.")
+    elif case["kind"] == "connector_gmail_flow":
+        run_connector_gmail_case(client, case)
     else:
         raise AssertionError(f"Unsupported case kind: {case['kind']}")
 
@@ -101,7 +103,9 @@ def run_manual_work_item_case(client: TestClient, case: dict) -> None:
             work_item = confirm_response.json()
             expected_item = case["expected"]["work_item"]
             assert work_item["kind"] == expected_item["kind"]
-            assert work_item["status"] == expected_item.get("status_after_confirm", expected_item["status"])
+            assert work_item["status"] == expected_item.get(
+                "status_after_confirm", expected_item["status"]
+            )
             assert expected_item["title_contains"] in work_item["title"]
         elif action["type"] == "schedule_first_option":
             assert work_item is not None
@@ -109,7 +113,9 @@ def run_manual_work_item_case(client: TestClient, case: dict) -> None:
             assert options_response.status_code == 200
             options = options_response.json()
             assert options
-            schedule_response = client.post(f"/work-items/{work_item['id']}/schedule", json=options[0])
+            schedule_response = client.post(
+                f"/work-items/{work_item['id']}/schedule", json=options[0]
+            )
             assert schedule_response.status_code == 200
             blocks = client.get("/schedule-blocks").json()
             expected_block = case["expected"]["schedule_block"]
@@ -121,14 +127,20 @@ def run_manual_work_item_case(client: TestClient, case: dict) -> None:
             assert work_item is not None
             error_response = client.post(f"/work-items/{work_item['id']}/schedule-options")
             assert error_response.status_code == case["expected"]["schedule_error"]["status_code"]
-            assert error_response.json()["error"]["code"] == case["expected"]["schedule_error"]["error_code"]
+            assert (
+                error_response.json()["error"]["code"]
+                == case["expected"]["schedule_error"]["error_code"]
+            )
         elif action["type"] == "ignore":
             assert draft is not None
             ignore_response = client.post(f"/drafts/{draft['draft_id']}/ignore")
             assert ignore_response.status_code == 200
             ignored = client.get(f"/drafts/{draft['draft_id']}").json()
             assert ignored["status"] == case["expected"]["ignored_status"]
-            assert len(client.get("/work-items").json()) == case["expected"]["confirmed_work_item_count"]
+            assert (
+                len(client.get("/work-items").json())
+                == case["expected"]["confirmed_work_item_count"]
+            )
         else:
             raise AssertionError(f"Unsupported manual action: {action['type']}")
 
@@ -145,9 +157,14 @@ def run_system_validation_case(client: TestClient, case: dict) -> None:
 
     for action in case["actions"]:
         if action["type"] == "patch_setting":
-            patch_response = client.patch(f"/settings/{action['key']}", json={"value_json": action["value"]})
+            patch_response = client.patch(
+                f"/settings/{action['key']}", json={"value_json": action["value"]}
+            )
             assert patch_response.status_code == 200
-            assert patch_response.json()["value_json"] == case["expected"]["patched_setting"]["value_json"]
+            assert (
+                patch_response.json()["value_json"]
+                == case["expected"]["patched_setting"]["value_json"]
+            )
         elif action["type"] == "get_manual_index":
             manual_index = client.get("/manual/index")
             assert manual_index.status_code == 200
@@ -174,6 +191,54 @@ def run_preference_rule_case(client: TestClient, case: dict) -> None:
 
     active_rules = client.get("/rules").json()
     assert len(active_rules) == case["expected"]["active_rule_count"]
+    assert_log_stages(client, case["expected"].get("logs", {}).get("stages", []))
+
+
+def run_connector_gmail_case(client: TestClient, case: dict) -> None:
+    preconditions = case.get("preconditions", {})
+    if preconditions.get("connect"):
+        connect_response = client.post("/connectors/gmail/connect")
+        assert connect_response.status_code == 200
+
+    for key, value in preconditions.get("settings", {}).items():
+        patch_response = client.patch(f"/settings/{key}", json={"value_json": value})
+        assert patch_response.status_code == 200
+
+    for action in case["actions"]:
+        if action["type"] == "sync_gmail":
+            sync_response = client.post("/connectors/instances/gmail:personal/sync-now")
+            assert sync_response.status_code == 200
+            assert sync_response.json()["outcome"] == "success"
+        else:
+            raise AssertionError(f"Unsupported Gmail connector action: {action['type']}")
+
+    inputs = [
+        item for item in client.get("/inputs").json() if item["source"]["connector_id"] == "gmail"
+    ]
+    drafts = [
+        item
+        for item in client.get("/drafts?status=pending_review").json()
+        if item["traceability"].get("provider_message_id")
+    ]
+    assert len(inputs) == case["expected"]["input_count"]
+    assert len(drafts) == case["expected"]["draft_count"]
+    assert len(client.get("/work-items").json()) == case["expected"]["work_item_count"]
+
+    if inputs:
+        assert (
+            inputs[0]["source"]["provider_event_id"] == case["expected"]["input_provider_event_id"]
+        )
+    if drafts:
+        assert drafts[0]["title"]["value"] == case["expected"]["draft_title"]
+        assert len(drafts[0]["source_input_ids"]) == 1
+        input_row = next(
+            item for item in inputs if item["input_id"] == drafts[0]["source_input_ids"][0]
+        )
+        assert (
+            len(input_row["thread"]["previous_messages"])
+            == case["expected"]["previous_messages_count"]
+        )
+
     assert_log_stages(client, case["expected"].get("logs", {}).get("stages", []))
 
 

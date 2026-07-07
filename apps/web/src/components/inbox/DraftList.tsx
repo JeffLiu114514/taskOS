@@ -33,22 +33,22 @@ export function DraftList({
                 <button
                   key={draft.draft_id}
                   type="button"
-                  className={`panel small-card${selected ? " selected-card" : ""}`}
+                  className={`panel small-card draft-card${selected ? " selected-card" : ""}`}
                   onClick={() => onSelect(draft)}
                 >
                   <div className="section-header compact-header">
-                    <strong>{title}</strong>
+                    <strong className="draft-card-title">{title}</strong>
                     <div className="inline-tags">
                       <span className="badge badge-muted">{draft.candidate_kind}</span>
                       <span className="badge badge-muted">{draft.status}</span>
                     </div>
                   </div>
-                  <div className="review-meta-grid">
-                    <div>
+                  <div className="draft-card-meta">
+                    <div className="draft-card-source">
                       <span className="muted-text">{t("inbox.sourceLabel")}</span>
-                      <span>{sourceLabel}</span>
+                      <span className="draft-card-source-value">{sourceLabel}</span>
                     </div>
-                    <div>
+                    <div className="draft-card-confidence">
                       <span className="muted-text">{t("inbox.confidence")}</span>
                       <span>{formatConfidence(titleConfidence)}</span>
                     </div>

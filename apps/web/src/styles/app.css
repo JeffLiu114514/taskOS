@@ -96,6 +96,18 @@ button {
   padding: 12px;
 }
 
+.day-header {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 10px;
+}
+
+.day-header span {
+  color: #64748b;
+  font-size: 12px;
+}
+
 .panel,
 .overlay-card,
 .unscheduled-rail {
@@ -303,6 +315,43 @@ button {
   text-align: left;
 }
 
+.draft-card {
+  gap: 10px;
+}
+
+.draft-card-title {
+  line-height: 1.2;
+}
+
+.draft-card-meta {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: start;
+}
+
+.draft-card-source,
+.draft-card-confidence {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.draft-card-source-value {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.draft-card-confidence {
+  min-width: 72px;
+  align-items: flex-end;
+  text-align: right;
+  white-space: nowrap;
+}
+
 .chip {
   display: inline-flex;
   width: 100%;
@@ -378,6 +427,20 @@ pre {
 
   .calendar-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .setting-row {
+    grid-template-columns: 1fr;
+  }
+
+  .draft-card-meta {
+    grid-template-columns: 1fr;
+  }
+
+  .draft-card-confidence {
+    align-items: flex-start;
+    text-align: left;
+    min-width: 0;
   }
 
   .source-meta {
