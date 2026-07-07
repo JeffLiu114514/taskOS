@@ -12,6 +12,50 @@ def build_cases() -> dict:
         "generated_at": datetime.now(UTC).isoformat(),
         "cases": [
             {
+                "id": "system_validation_v01_surfaces",
+                "kind": "system_validation",
+                "actions": [
+                    {
+                        "type": "patch_setting",
+                        "key": "language.ui_language",
+                        "value": "en-US",
+                    },
+                    {"type": "get_manual_index"},
+                    {"type": "get_connector_manifests"},
+                ],
+                "expected": {
+                    "settings_keys": [
+                        "language.ui_language",
+                        "language.agent_output_language",
+                        "language.fixed_agent_language",
+                        "language.task_title_language",
+                        "automation.auto_generate_drafts",
+                        "automation.require_confirmation_before_work_item",
+                        "automation.require_confirmation_before_hard_constraints",
+                        "automation.require_confirmation_before_dependencies",
+                        "automation.auto_schedule_confirmed_tasks",
+                        "automation.ask_before_schedule_block",
+                        "automation.ask_before_calendar_publish",
+                        "calendar.auto_import_calendar_items",
+                        "calendar.external_events_locked_by_default",
+                        "calendar.default_deadline_time",
+                        "calendar.working_hours",
+                        "privacy.raw_snapshot_retention_days",
+                        "models.active_preset",
+                    ],
+                    "patched_setting": {
+                        "key": "language.ui_language",
+                        "value_json": "en-US",
+                    },
+                    "manual_entry_ids": [
+                        "manual.getting_started",
+                        "manual.settings.auto_import_calendar_items",
+                        "manual.calendar.publish_to_google_calendar",
+                    ],
+                    "connector_ids": ["manual", "gmail", "google_calendar"],
+                },
+            },
+            {
                 "id": "task_capture_confirm_schedule",
                 "kind": "manual_work_item_flow",
                 "input": {
@@ -185,6 +229,118 @@ def build_cases() -> dict:
                 },
             },
             {
+                "id": "google_calendar_auto_import_on_locked_event",
+                "kind": "connector_google_calendar_flow",
+                "preconditions": {
+                    "connect": True,
+                    "settings": {
+                        "calendar.auto_import_calendar_items": True,
+                        "calendar.external_events_locked_by_default": True,
+                        "sources.google_calendar.primary.read_calendars": ["focus"],
+                    },
+                },
+                "actions": [{"type": "sync_google_calendar"}],
+                "expected": {
+                    "input_count": 1,
+                    "draft_count": 0,
+                    "work_item_count": 1,
+                    "input_provider_event_id": "gcal-stub-0",
+                    "work_item_title": "Focus sync review",
+                    "work_item_kind": "event",
+                    "work_item_status": "ready",
+                    "work_item_locked": True,
+                    "source_label_contains": "Google Calendar / focus",
+                    "deep_link_contains": "calendar.google.com",
+                    "logs": {
+                        "stages": [
+                            "connector_polling_started",
+                            "calendar_import_upserted",
+                            "connector_polling_completed",
+                        ]
+                    },
+                },
+            },
+            {
+                "id": "google_calendar_auto_import_off_creates_review_draft",
+                "kind": "connector_google_calendar_flow",
+                "preconditions": {
+                    "connect": True,
+                    "settings": {
+                        "calendar.auto_import_calendar_items": False,
+                        "sources.google_calendar.primary.read_calendars": ["focus"],
+                    },
+                },
+                "actions": [{"type": "sync_google_calendar"}],
+                "expected": {
+                    "input_count": 1,
+                    "draft_count": 1,
+                    "work_item_count": 0,
+                    "input_provider_event_id": "gcal-stub-0",
+                    "draft_title": "Focus sync review",
+                    "draft_kind": "event",
+                    "draft_status": "pending_review",
+                    "source_label_contains": "Google Calendar / focus",
+                    "deep_link_contains": "calendar.google.com",
+                    "logs": {
+                        "stages": [
+                            "connector_polling_started",
+                            "calendar_draft_upserted",
+                            "connector_polling_completed",
+                        ]
+                    },
+                },
+            },
+            {
+                "id": "data_export_import_restores_snapshot_state",
+                "kind": "data_sync_flow",
+                "input": {
+                    "raw_text": "Prepare the release checklist by Friday, it should take 1 hour.",
+                    "language": "en-US",
+                    "source_label": "Generated Data Sync Set",
+                },
+                "actions": [
+                    {"type": "analyze"},
+                    {
+                        "type": "confirm",
+                        "kind": "task",
+                        "title": "Prepare the release checklist",
+                        "estimated_duration_min": 60,
+                    },
+                    {"type": "schedule_first_option"},
+                    {
+                        "type": "patch_setting",
+                        "key": "language.ui_language",
+                        "value": "en-US",
+                    },
+                    {"type": "export_data"},
+                    {
+                        "type": "patch_setting",
+                        "key": "language.ui_language",
+                        "value": "zh-CN",
+                    },
+                    {"type": "unschedule_first_block"},
+                    {"type": "import_export_bundle"},
+                ],
+                "expected": {
+                    "setting_key": "language.ui_language",
+                    "setting_value": "en-US",
+                    "schedule_block_count": 1,
+                    "work_item_status": "scheduled",
+                    "counts": {
+                        "confirmed_work_items": 1,
+                        "schedule_blocks": 1,
+                    },
+                    "logs": {
+                        "stages": [
+                            "canonical_input_created",
+                            "draft_created",
+                            "draft_confirmed",
+                            "schedule_created",
+                        ]
+                    },
+                },
+            },
+            {
                 "id": "preference_rule_activation",
                 "kind": "preference_rule_flow",
                 "input": {"text": "上午 9 到 11 点留给 deep work，不要排会议。"},
@@ -197,6 +353,40 @@ def build_cases() -> dict:
                     "rule_kind": "energy_window",
                     "active_rule_count": 1,
                     "logs": {"stages": ["preference_chat"]},
+                },
+            },
+            {
+                "id": "publish_schedule_block_requires_explicit_confirmation",
+                "kind": "ui_schedule_publish_confirmation",
+                "input": {
+                    "raw_text": "Please publish the investor update block before Friday lunch.",
+                    "language": "en-US",
+                    "source_label": "Generated Publish Flow",
+                },
+                "preconditions": {
+                    "connect_google_calendar": True,
+                    "settings": {
+                        "language.ui_language": "zh-CN",
+                        "automation.ask_before_calendar_publish": True,
+                    },
+                },
+                "actions": [
+                    {"type": "analyze"},
+                    {
+                        "type": "confirm",
+                        "kind": "task",
+                        "title": "Investor update block",
+                        "estimated_duration_min": 60,
+                    },
+                    {"type": "schedule_first_option"},
+                    {"type": "ui_publish_schedule_block"},
+                ],
+                "expected": {
+                    "work_item_title": "Investor update block",
+                    "confirmation_required": True,
+                    "publish_status": "published",
+                    "calendar_id": "primary",
+                    "logs": {"stages": ["calendar_publish_succeeded"]},
                 },
             },
         ],

@@ -5,9 +5,11 @@ import { useI18n } from "../../i18n";
 
 export function ManualBookDrawer({
   open,
+  requestedEntryId,
   onClose,
 }: {
   open: boolean;
+  requestedEntryId?: string | null;
   onClose: () => void;
 }) {
   const { locale, t } = useI18n();
@@ -35,6 +37,14 @@ export function ManualBookDrawer({
       setSelectedId(null);
     }
   }, [open]);
+
+  useEffect(() => {
+    if (!open || !requestedEntryId) {
+      return;
+    }
+    setSearch("");
+    setSelectedId(requestedEntryId);
+  }, [open, requestedEntryId]);
 
   useEffect(() => {
     if (!open) {

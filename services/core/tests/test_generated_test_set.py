@@ -67,10 +67,14 @@ def test_generated_minimal_suite(case: dict) -> None:
         run_system_validation_case(client, case)
     elif case["kind"] == "preference_rule_flow":
         run_preference_rule_case(client, case)
-    elif case["kind"] == "ui_capture_setting_boundary":
+    elif case["kind"] in {"ui_capture_setting_boundary", "ui_schedule_publish_confirmation"}:
         pytest.skip("UI-only generated case is verified through Playwright.")
     elif case["kind"] == "connector_gmail_flow":
         run_connector_gmail_case(client, case)
+    elif case["kind"] == "connector_google_calendar_flow":
+        run_connector_google_calendar_case(client, case)
+    elif case["kind"] == "data_sync_flow":
+        run_data_sync_case(client, case)
     else:
         raise AssertionError(f"Unsupported case kind: {case['kind']}")
 
@@ -161,8 +165,15 @@ def run_system_validation_case(client: TestClient, case: dict) -> None:
                 f"/settings/{action['key']}", json={"value_json": action["value"]}
             )
             assert patch_response.status_code == 200
+            assert patch_response.json()["key"] == case["expected"]["patched_setting"]["key"]
             assert (
                 patch_response.json()["value_json"]
+                == case["expected"]["patched_setting"]["value_json"]
+            )
+            setting_response = client.get(f"/settings/{action['key']}")
+            assert setting_response.status_code == 200
+            assert (
+                setting_response.json()["value_json"]
                 == case["expected"]["patched_setting"]["value_json"]
             )
         elif action["type"] == "get_manual_index":
@@ -238,6 +249,143 @@ def run_connector_gmail_case(client: TestClient, case: dict) -> None:
             len(input_row["thread"]["previous_messages"])
             == case["expected"]["previous_messages_count"]
         )
+
+    assert_log_stages(client, case["expected"].get("logs", {}).get("stages", []))
+
+
+def run_connector_google_calendar_case(client: TestClient, case: dict) -> None:
+    preconditions = case.get("preconditions", {})
+    if preconditions.get("connect"):
+        connect_response = client.post("/connectors/google-calendar/connect")
+        assert connect_response.status_code == 200
+
+    for key, value in preconditions.get("settings", {}).items():
+        patch_response = client.patch(f"/settings/{key}", json={"value_json": value})
+        assert patch_response.status_code == 200
+
+    for action in case["actions"]:
+        if action["type"] == "sync_google_calendar":
+            sync_response = client.post("/connectors/instances/google_calendar:primary/sync-now")
+            assert sync_response.status_code == 200
+            assert sync_response.json()["outcome"] == "success"
+        else:
+            raise AssertionError(
+                f"Unsupported Google Calendar connector action: {action['type']}"
+            )
+
+    inputs = [
+        item
+        for item in client.get("/inputs").json()
+        if item["source"]["connector_id"] == "google_calendar"
+    ]
+    drafts = [
+        item
+        for item in client.get("/drafts?status=pending_review").json()
+        if str(item["traceability"].get("provider_event_id", "")).startswith("gcal-stub-")
+    ]
+    work_items = [
+        item
+        for item in client.get("/work-items").json()
+        if str(item["traceability"].get("provider_event_id", "")).startswith("gcal-stub-")
+    ]
+    assert len(inputs) == case["expected"]["input_count"]
+    assert len(drafts) == case["expected"]["draft_count"]
+    assert len(work_items) == case["expected"]["work_item_count"]
+
+    if inputs:
+        assert (
+            inputs[0]["source"]["provider_event_id"] == case["expected"]["input_provider_event_id"]
+        )
+    if work_items:
+        work_item = work_items[0]
+        assert work_item["title"] == case["expected"]["work_item_title"]
+        assert work_item["kind"] == case["expected"]["work_item_kind"]
+        assert work_item["status"] == case["expected"]["work_item_status"]
+        assert work_item["locked"] is case["expected"]["work_item_locked"]
+        assert (
+            case["expected"]["source_label_contains"]
+            in work_item["traceability"]["source_label"]
+        )
+        assert case["expected"]["deep_link_contains"] in work_item["traceability"]["deep_link"]
+    if drafts:
+        draft = drafts[0]
+        assert draft["title"]["value"] == case["expected"]["draft_title"]
+        assert draft["candidate_kind"] == case["expected"]["draft_kind"]
+        assert draft["status"] == case["expected"]["draft_status"]
+        assert (
+            case["expected"]["source_label_contains"]
+            in draft["traceability"]["source_label"]
+        )
+        assert case["expected"]["deep_link_contains"] in draft["traceability"]["deep_link"]
+
+    assert_log_stages(client, case["expected"].get("logs", {}).get("stages", []))
+
+
+def run_data_sync_case(client: TestClient, case: dict) -> None:
+    input_response = client.post("/inputs/manual", json=case["input"])
+    assert input_response.status_code == 200
+    input_id = input_response.json()["input_id"]
+
+    draft = None
+    work_item = None
+    export_bundle = None
+
+    for action in case["actions"]:
+        if action["type"] == "analyze":
+            analyze_response = client.post(f"/inputs/{input_id}/analyze")
+            assert analyze_response.status_code == 200
+            draft = analyze_response.json()
+        elif action["type"] == "confirm":
+            assert draft is not None
+            confirm_response = client.post(f"/drafts/{draft['draft_id']}/confirm", json=action)
+            assert confirm_response.status_code == 200
+            work_item = confirm_response.json()
+        elif action["type"] == "schedule_first_option":
+            assert work_item is not None
+            options_response = client.post(f"/work-items/{work_item['id']}/schedule-options")
+            assert options_response.status_code == 200
+            options = options_response.json()
+            assert options
+            schedule_response = client.post(
+                f"/work-items/{work_item['id']}/schedule", json=options[0]
+            )
+            assert schedule_response.status_code == 200
+        elif action["type"] == "patch_setting":
+            patch_response = client.patch(
+                f"/settings/{action['key']}", json={"value_json": action["value"]}
+            )
+            assert patch_response.status_code == 200
+        elif action["type"] == "export_data":
+            export_response = client.get("/data/export")
+            assert export_response.status_code == 200
+            export_bundle = export_response.json()
+            assert (
+                export_bundle["counts"]["schedule_blocks"]
+                == case["expected"]["counts"]["schedule_blocks"]
+            )
+            assert (
+                export_bundle["counts"]["confirmed_work_items"]
+                == case["expected"]["counts"]["confirmed_work_items"]
+            )
+        elif action["type"] == "unschedule_first_block":
+            blocks = client.get("/schedule-blocks").json()
+            assert blocks
+            unschedule_response = client.post(f"/schedule-blocks/{blocks[0]['id']}/unschedule")
+            assert unschedule_response.status_code == 200
+        elif action["type"] == "import_export_bundle":
+            assert export_bundle is not None
+            import_response = client.post("/data/import", json=export_bundle)
+            assert import_response.status_code == 200
+        else:
+            raise AssertionError(f"Unsupported data sync action: {action['type']}")
+
+    setting_row = next(
+        item for item in client.get("/settings").json() if item["key"] == case["expected"]["setting_key"]
+    )
+    assert setting_row["value_json"] == case["expected"]["setting_value"]
+    blocks = client.get("/schedule-blocks").json()
+    assert len(blocks) == case["expected"]["schedule_block_count"]
+    assert client.get("/work-items").json()[0]["status"] == case["expected"]["work_item_status"]
 
     assert_log_stages(client, case["expected"].get("logs", {}).get("stages", []))
 

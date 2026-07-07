@@ -33,12 +33,24 @@ test("settings tooltip and locale persistence work", async ({ page, request }) =
   try {
     await page.goto("/calendar");
     await page.getByRole("button", { name: "设置" }).click();
+    const settingsDrawer = page.locator(".drawer").filter({ hasText: "设置" }).first();
+    await expect(settingsDrawer.getByText("language.ui_language")).toHaveCount(0);
+    await expect(settingsDrawer).toContainText(
+      "手动捕获或已连接来源进入系统后，是否自动调用分析流程生成 WorkItemDraft。",
+    );
     await page.getByRole("button", { name: "自动生成草稿" }).click();
     await expect(page.locator(".tooltip-card")).toContainText(
       "手动捕获或已连接来源进入系统后，是否自动调用分析流程生成 WorkItemDraft。",
     );
-    await expect(page.getByText("Agent 输出语言")).toBeVisible();
-    await expect(page.getByText("Vault 路径")).toBeVisible();
+    await expect(settingsDrawer.getByText("Agent 输出语言", { exact: true })).toBeVisible();
+    await expect(settingsDrawer.getByText("Vault 路径", { exact: true })).toBeVisible();
+
+    const agentLanguageRow = settingsDrawer.locator(".setting-row").filter({ hasText: "Agent 输出语言" }).first();
+    await agentLanguageRow.getByRole("button", { name: "查看手册说明" }).click();
+    const manualDrawer = page.locator(".drawer-manual");
+    await expect(manualDrawer).toContainText("Agent 输出语言策略");
+    await expect(manualDrawer).toContainText("language.agent_output_language");
+    await manualDrawer.getByRole("button", { name: "取消" }).click();
 
     await page.locator(".drawer select").first().selectOption("en-US");
     await expect(page.getByRole("link", { name: "Calendar" })).toBeVisible();
@@ -47,6 +59,8 @@ test("settings tooltip and locale persistence work", async ({ page, request }) =
     await expect(page.getByRole("link", { name: "Calendar" })).toBeVisible();
     await page.getByRole("button", { name: "Settings" }).click();
     await expect(page.getByText("Vault Path")).toBeVisible();
+    const englishDrawer = page.locator(".drawer").filter({ hasText: "Settings" }).first();
+    await expect(englishDrawer.getByText("language.ui_language")).toHaveCount(0);
     await page.getByRole("button", { name: "Auto Generate Drafts" }).click();
     await expect(page.locator(".tooltip-card")).toContainText(
       "Whether captured inputs automatically run through the analysis pipeline to create a WorkItemDraft.",
@@ -56,6 +70,27 @@ test("settings tooltip and locale persistence work", async ({ page, request }) =
       data: { value_json: "zh-CN" },
     });
   }
+});
+
+test("settings drawer data sync actions create and list local backups", async ({ page, request }) => {
+  await request.patch(`${API_BASE}/settings/language.ui_language`, {
+    data: { value_json: "zh-CN" },
+  });
+
+  await page.goto("/calendar");
+  await page.getByRole("button", { name: "设置" }).click();
+
+  const drawer = page.locator(".drawer").filter({ hasText: "设置" }).first();
+  await expect(drawer).toContainText("数据与同步");
+  await expect(drawer).toContainText("Vault 路径");
+  await expect(drawer).toContainText("OAuth token");
+
+  await drawer.getByRole("button", { name: "创建本地备份" }).click();
+  await expect(drawer).toContainText("本地备份已创建。");
+  await expect(drawer).toContainText("taskos-backup-");
+
+  await drawer.getByRole("button", { name: "导出快照" }).click();
+  await expect(drawer).toContainText("数据快照已导出到浏览器下载。");
 });
 
 

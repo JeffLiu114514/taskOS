@@ -151,6 +151,7 @@ button {
   border-radius: 8px;
   background: #fff;
   padding: 10px 14px;
+  white-space: nowrap;
 }
 
 .primary-button {
@@ -210,7 +211,7 @@ button {
 .setting-label {
   display: flex;
   gap: 8px;
-  align-items: center;
+  align-items: flex-start;
 }
 
 .overlay-backdrop {
@@ -615,6 +616,13 @@ pre {
   border-top: 1px solid #eef2f7;
 }
 
+.settings-action-card {
+  padding: 12px;
+  border: 1px solid #dbe3ef;
+  border-radius: 8px;
+  background: #f8fafc;
+}
+
 .setting-heading {
   display: flex;
   flex-direction: column;
@@ -628,6 +636,26 @@ pre {
   word-break: break-word;
 }
 
+.setting-description {
+  margin: 0;
+  color: #64748b;
+  font-size: 13px;
+  line-height: 1.45;
+  max-width: 44ch;
+}
+
+.setting-manual-link {
+  width: fit-content;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #1d4ed8;
+}
+
+.setting-manual-link:hover {
+  text-decoration: underline;
+}
+
 .setting-action-stack {
   display: flex;
   flex-direction: column;
@@ -638,6 +666,36 @@ pre {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+.settings-import-summary {
+  min-width: 0;
+}
+
+.settings-backup-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid #dbe3ef;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.settings-backup-copy,
+.settings-backup-actions {
+  min-width: 0;
+}
+
+.settings-backup-actions {
+  align-items: flex-end;
+}
+
+.settings-counts-grid {
+  background: #fff;
+  border: 1px solid #dbe3ef;
+  border-radius: 8px;
+  padding: 12px;
 }
 
 .setting-toggle {
@@ -665,6 +723,14 @@ pre {
 @media (max-width: 1200px) {
   .setting-action-row {
     flex-direction: column;
+    align-items: stretch;
+  }
+
+  .settings-backup-row {
+    grid-template-columns: 1fr;
+  }
+
+  .settings-backup-actions {
     align-items: stretch;
   }
 }
@@ -706,6 +772,7 @@ pre {
 
 .drawer-manual {
   width: min(1080px, 100vw);
+  z-index: 55;
 }
 
 .manual-drawer-layout {
@@ -765,6 +832,7 @@ pre {
 
 .manual-related-button {
   color: #1d4ed8;
+  white-space: normal;
 }
 
 @media (max-width: 1200px) {

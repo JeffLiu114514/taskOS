@@ -8,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api import (
     analyze,
     connectors,
+    data_sync,
     drafts,
     health,
     inputs,
@@ -73,6 +74,7 @@ def on_startup() -> None:
 register_error_handlers(app)
 app.include_router(health.router)
 app.include_router(version.router)
+app.include_router(data_sync.router)
 app.include_router(help_api.router)
 app.include_router(settings_api.router)
 app.include_router(logs.router)

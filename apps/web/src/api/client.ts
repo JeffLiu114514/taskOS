@@ -159,10 +159,79 @@ export type SettingsMeta = {
   db_path: string;
 };
 
+export type DataSnapshotCounts = {
+  settings: number;
+  connector_instances: number;
+  canonical_inputs: number;
+  work_item_drafts: number;
+  confirmed_work_items: number;
+  schedule_blocks: number;
+  preference_messages: number;
+  rule_drafts: number;
+  active_rules: number;
+  log_events: number;
+};
+
+export type DataExportBundle = {
+  exported_at: string;
+  app_version: string;
+  counts: DataSnapshotCounts;
+  settings: Setting[];
+  connector_instances: ConnectorInstance[];
+  canonical_inputs: CanonicalInput[];
+  work_item_drafts: WorkItemDraft[];
+  confirmed_work_items: ConfirmedWorkItem[];
+  schedule_blocks: ScheduleBlock[];
+  preference_messages: Array<{ id: string; role: string; text: string; created_at: string }>;
+  rule_drafts: RuleDraft[];
+  active_rules: Array<{
+    id: string;
+    title: string;
+    rule_kind: string;
+    payload: Record<string, unknown>;
+    created_at: string;
+  }>;
+  log_events: LogEvent[];
+};
+
+export type DataImportResult = {
+  imported_at: string;
+  counts: DataSnapshotCounts;
+};
+
+export type LocalBackupRecord = {
+  backup_id: string;
+  file_name: string;
+  file_path: string;
+  exported_at: string;
+  size_bytes: number;
+  counts: DataSnapshotCounts;
+};
+
+export type LocalBackupRestoreResult = {
+  backup: LocalBackupRecord;
+  import_result: DataImportResult;
+};
+
 export const api = {
   getSettings: () => request<Setting[]>("/settings"),
   getHelpTooltips: () => request<HelpTooltipEntry[]>("/help/tooltips"),
   getSettingsMeta: () => request<SettingsMeta>("/settings/meta"),
+  exportDataBundle: () => request<DataExportBundle>("/data/export"),
+  importDataBundle: (payload: DataExportBundle) =>
+    request<DataImportResult>("/data/import", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  listLocalBackups: () => request<LocalBackupRecord[]>("/data/backups"),
+  createLocalBackup: () =>
+    request<LocalBackupRecord>("/data/backups", {
+      method: "POST",
+    }),
+  restoreLocalBackup: (backupId: string) =>
+    request<LocalBackupRestoreResult>(`/data/backups/${encodeURIComponent(backupId)}/restore`, {
+      method: "POST",
+    }),
   patchSetting: (key: string, value_json: unknown) =>
     request<Setting>(`/settings/${key}`, {
       method: "PATCH",

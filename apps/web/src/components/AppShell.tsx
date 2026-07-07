@@ -14,24 +14,36 @@ export function AppShell() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [logsOpen, setLogsOpen] = useState(false);
   const [manualOpen, setManualOpen] = useState(false);
+  const [manualEntryId, setManualEntryId] = useState<string | null>(null);
   const manualQuery = useQuery({ queryKey: ["manual"], queryFn: api.getManualIndex });
 
   useEffect(() => {
     const captureHandler = () => setCaptureOpen(true);
     const settingsHandler = () => setSettingsOpen(true);
     const logsHandler = () => setLogsOpen(true);
-    const manualHandler = () => setManualOpen(true);
+    const manualHandler = () => {
+      setManualEntryId(null);
+      setManualOpen(true);
+    };
+    const manualEntryHandler = (event: Event) => {
+      const entryId =
+        event instanceof CustomEvent && typeof event.detail?.entryId === "string" ? event.detail.entryId : null;
+      setManualEntryId(entryId);
+      setManualOpen(true);
+    };
 
     window.addEventListener("taskos:open-capture", captureHandler);
     window.addEventListener("taskos:open-settings", settingsHandler);
     window.addEventListener("taskos:open-logs", logsHandler);
     window.addEventListener("taskos:open-manual", manualHandler);
+    window.addEventListener("taskos:open-manual-entry", manualEntryHandler);
 
     return () => {
       window.removeEventListener("taskos:open-capture", captureHandler);
       window.removeEventListener("taskos:open-settings", settingsHandler);
       window.removeEventListener("taskos:open-logs", logsHandler);
       window.removeEventListener("taskos:open-manual", manualHandler);
+      window.removeEventListener("taskos:open-manual-entry", manualEntryHandler);
     };
   }, []);
 
@@ -71,7 +83,14 @@ export function AppShell() {
               <strong>{t("app.manualLabel")}</strong>
               <span className="muted-text">{manualStatus}</span>
             </div>
-            <button type="button" className="text-button" onClick={() => setManualOpen(true)}>
+            <button
+              type="button"
+              className="text-button"
+              onClick={() => {
+                setManualEntryId(null);
+                setManualOpen(true);
+              }}
+            >
               {t("manual.open")}
             </button>
           </div>
@@ -82,7 +101,14 @@ export function AppShell() {
         <Outlet />
       </div>
       <ManualCaptureModal open={captureOpen} onClose={() => setCaptureOpen(false)} />
-      <ManualBookDrawer open={manualOpen} onClose={() => setManualOpen(false)} />
+      <ManualBookDrawer
+        open={manualOpen}
+        requestedEntryId={manualEntryId}
+        onClose={() => {
+          setManualOpen(false);
+          setManualEntryId(null);
+        }}
+      />
       <SettingsDrawer open={settingsOpen} onClose={() => setSettingsOpen(false)} />
       <LogsDrawer open={logsOpen} onClose={() => setLogsOpen(false)} />
     </div>

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
+from pathlib import Path
 from threading import Barrier
 
 from fastapi.testclient import TestClient
@@ -185,6 +186,82 @@ def test_publish_and_unpublish_schedule_block_persist_stub_state() -> None:
     logs = client.get("/logs").json()
     assert any(event["stage"] == "calendar_publish_succeeded" for event in logs)
     assert any(event["stage"] == "calendar_publish_removed" for event in logs)
+
+
+def test_data_export_import_round_trip_restores_scheduled_state() -> None:
+    reset_db()
+    client = TestClient(app)
+
+    client.patch("/settings/language.ui_language", json={"value_json": "en-US"})
+    input_response = client.post(
+        "/inputs/manual",
+        json={
+            "raw_text": "Prepare the migration checklist by Friday. It should take 1 hour.",
+            "source_label": "Export Round Trip",
+            "language": "en-US",
+        },
+    )
+    input_id = input_response.json()["input_id"]
+    draft = client.post(f"/inputs/{input_id}/analyze").json()
+    work_item = client.post(
+        f"/drafts/{draft['draft_id']}/confirm",
+        json={"kind": "task", "title": "Migration checklist", "estimated_duration_min": 60},
+    ).json()
+    option = client.post(f"/work-items/{work_item['id']}/schedule-options").json()[0]
+    block = client.post(f"/work-items/{work_item['id']}/schedule", json=option).json()
+
+    export_response = client.get("/data/export")
+    assert export_response.status_code == 200
+    bundle = export_response.json()
+    assert bundle["counts"]["schedule_blocks"] == 1
+    assert bundle["counts"]["confirmed_work_items"] == 1
+
+    client.patch("/settings/language.ui_language", json={"value_json": "zh-CN"})
+    unschedule_response = client.post(f"/schedule-blocks/{block['id']}/unschedule")
+    assert unschedule_response.status_code == 200
+    assert client.get("/schedule-blocks").json() == []
+
+    import_response = client.post("/data/import", json=bundle)
+    assert import_response.status_code == 200
+    assert import_response.json()["counts"]["schedule_blocks"] == 1
+
+    restored_locale = next(
+        item for item in client.get("/settings").json() if item["key"] == "language.ui_language"
+    )
+    assert restored_locale["value_json"] == "en-US"
+
+    restored_blocks = client.get("/schedule-blocks").json()
+    assert len(restored_blocks) == 1
+    restored_work_items = client.get("/work-items").json()
+    assert len(restored_work_items) == 1
+    assert restored_work_items[0]["status"] == "scheduled"
+
+
+def test_local_backup_can_be_created_listed_and_restored() -> None:
+    reset_db()
+    client = TestClient(app)
+
+    backup_response = client.post("/data/backups")
+    assert backup_response.status_code == 200
+    backup = backup_response.json()
+    backup_path = Path(backup["file_path"])
+    assert backup["file_name"].startswith("taskos-backup-")
+    assert backup_path.exists()
+
+    listed_backups = client.get("/data/backups").json()
+    assert any(item["backup_id"] == backup["backup_id"] for item in listed_backups)
+
+    client.patch("/settings/language.ui_language", json={"value_json": "en-US"})
+    restore_response = client.post(f"/data/backups/{backup['backup_id']}/restore")
+    assert restore_response.status_code == 200
+    assert restore_response.json()["backup"]["backup_id"] == backup["backup_id"]
+
+    restored_locale = next(
+        item for item in client.get("/settings").json() if item["key"] == "language.ui_language"
+    )
+    assert restored_locale["value_json"] == "zh-CN"
+
+    backup_path.unlink(missing_ok=True)
 
 
 def test_gmail_sync_connected_source_creates_pending_review_draft() -> None:

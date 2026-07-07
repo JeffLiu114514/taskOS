@@ -178,6 +178,69 @@ class DebugBundleExport(BaseModel):
     connector_status: list["ConnectorStatus"] = Field(default_factory=list)
 
 
+class PreferenceMessageRecord(BaseModel):
+    id: str
+    role: str
+    text: str
+    created_at: datetime
+
+
+class ActiveRuleRecord(BaseModel):
+    id: str
+    title: str
+    rule_kind: str
+    payload: dict[str, Any]
+    created_at: datetime
+
+
+class DataSnapshotCounts(BaseModel):
+    settings: int = 0
+    connector_instances: int = 0
+    canonical_inputs: int = 0
+    work_item_drafts: int = 0
+    confirmed_work_items: int = 0
+    schedule_blocks: int = 0
+    preference_messages: int = 0
+    rule_drafts: int = 0
+    active_rules: int = 0
+    log_events: int = 0
+
+
+class DataExportBundle(BaseModel):
+    exported_at: datetime
+    app_version: str
+    counts: DataSnapshotCounts
+    settings: list[SettingRecord] = Field(default_factory=list)
+    connector_instances: list["ConnectorInstance"] = Field(default_factory=list)
+    canonical_inputs: list[CanonicalInput] = Field(default_factory=list)
+    work_item_drafts: list[WorkItemDraft] = Field(default_factory=list)
+    confirmed_work_items: list[ConfirmedWorkItem] = Field(default_factory=list)
+    schedule_blocks: list[ScheduleBlock] = Field(default_factory=list)
+    preference_messages: list[PreferenceMessageRecord] = Field(default_factory=list)
+    rule_drafts: list[RuleDraft] = Field(default_factory=list)
+    active_rules: list[ActiveRuleRecord] = Field(default_factory=list)
+    log_events: list[LogEvent] = Field(default_factory=list)
+
+
+class DataImportResult(BaseModel):
+    imported_at: datetime
+    counts: DataSnapshotCounts
+
+
+class LocalBackupRecord(BaseModel):
+    backup_id: str
+    file_name: str
+    file_path: str
+    exported_at: datetime
+    size_bytes: int
+    counts: DataSnapshotCounts
+
+
+class LocalBackupRestoreResult(BaseModel):
+    backup: LocalBackupRecord
+    import_result: DataImportResult
+
+
 class PreferenceMessageCreate(BaseModel):
     text: str
 
