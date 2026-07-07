@@ -1,7 +1,10 @@
 {
   "app": {
     "title": "TaskOS",
-    "subtitle": "个人任务与日历枢纽"
+    "subtitle": "个人任务与日历枢纽",
+    "manualLoading": "手册加载中",
+    "manualError": "手册不可用",
+    "manualLoaded": "条已加载"
   },
   "nav": {
     "calendar": "日历",
@@ -19,23 +22,52 @@
     "schedule": "安排日程",
     "confirmTask": "确认成任务",
     "confirmEvent": "确认成事件",
-    "confirmAndSchedule": "确认并安排"
+    "confirmAndSchedule": "确认并安排",
+    "syncNow": "立即同步"
   },
   "calendar": {
     "unscheduled": "未安排",
     "taskLane": "任务截止",
     "timeline": "时间线",
-    "empty": "本周还没有事项"
+    "empty": "本周还没有事项",
+    "loading": "正在加载日历",
+    "noUnscheduled": "没有未安排任务",
+    "emptyLane": "没有截止任务"
   },
   "inbox": {
     "title": "Inbox 审阅",
-    "empty": "没有待处理草稿"
+    "empty": "没有待处理草稿",
+    "loading": "正在加载草稿",
+    "reviewHint": "选择一条草稿开始审阅",
+    "detailEmpty": "当前没有可审阅内容",
+    "kind": "类型",
+    "titleField": "标题",
+    "deadlineStart": "截止 / 开始",
+    "duration": "时长（分钟）",
+    "evidence": "证据",
+    "source": "来源"
   },
   "controlCenter": {
     "title": "控制中心",
     "sources": "来源",
     "rules": "规则",
-    "models": "模型"
+    "models": "模型",
+    "loadingSources": "正在加载来源",
+    "loadingRules": "正在加载规则",
+    "active": "已启用",
+    "draftRules": "草稿",
+    "noActiveRules": "没有生效规则",
+    "noDraftRules": "没有规则草稿",
+    "capture": "捕获方式",
+    "outputs": "输出",
+    "polling": "轮询",
+    "manualOnly": "仅手动",
+    "lastSync": "最近同步",
+    "enabledLabel": "启用",
+    "currentPreset": "当前预设",
+    "statusEnabled": "启用中",
+    "statusDisabled": "已停用",
+    "statusError": "错误"
   },
   "preferenceChat": {
     "title": "偏好对话",

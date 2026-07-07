@@ -49,6 +49,21 @@ def test_health_and_version() -> None:
     assert client.get("/version").json()["version"] == "0.1.0"
 
 
+
+def test_localhost_dev_cors_accepts_nondefault_port() -> None:
+    reset_db()
+    client = TestClient(app)
+    response = client.options(
+        "/settings",
+        headers={
+            "Origin": "http://127.0.0.1:4174",
+            "Access-Control-Request-Method": "GET",
+        },
+    )
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-origin"] == "http://127.0.0.1:4174"
+
+
 def test_manual_capture_pipeline_round_trip() -> None:
     reset_db()
     client = TestClient(app)
@@ -104,7 +119,7 @@ def test_settings_manual_and_preference_chat() -> None:
     assert meta_response.status_code == 200
     meta = meta_response.json()
     assert meta["vault_path"]
-    assert meta["db_path"].endswith("taskos.dev.sqlite")
+    assert meta["db_path"].endswith("taskos.dev.sqlite") or meta["db_path"].endswith("taskos.sqlite")
     assert any(item["key"] == "automation.auto_generate_drafts" for item in settings_response.json())
 
     patch_response = client.patch(

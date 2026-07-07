@@ -40,8 +40,11 @@ export function CalendarPage() {
 
   const workItems = workItemsQuery.data ?? [];
   const scheduleBlocks = scheduleBlocksQuery.data ?? [];
+  const isLoading = workItemsQuery.isPending || scheduleBlocksQuery.isPending;
 
-  const unscheduledTasks = workItems.filter((item) => item.kind === "task" && !item.deadline_at && item.status !== "scheduled");
+  const unscheduledTasks = workItems.filter(
+    (item) => item.kind === "task" && !item.deadline_at && item.status !== "scheduled",
+  );
 
   return (
     <>
@@ -51,8 +54,15 @@ export function CalendarPage() {
             <h3>{t("calendar.unscheduled")}</h3>
           </div>
           <div className="stack">
+            {isLoading ? <p className="muted-text">{t("calendar.loading")}</p> : null}
+            {!isLoading && unscheduledTasks.length === 0 ? <p className="muted-text">{t("calendar.noUnscheduled")}</p> : null}
             {unscheduledTasks.map((item) => (
-              <button key={item.id} type="button" className="panel small-card" onClick={() => setSelected({ kind: "work-item", item })}>
+              <button
+                key={item.id}
+                type="button"
+                className="panel small-card"
+                onClick={() => setSelected({ kind: "work-item", item })}
+              >
                 <strong>{item.title}</strong>
                 <span>{item.estimated_duration_min ?? 60} min</span>
               </button>
@@ -87,6 +97,7 @@ export function CalendarPage() {
                   <div className="task-lane">
                     <div className="lane-title">{t("calendar.taskLane")}</div>
                     <div className="stack">
+                      {!isLoading && dayTasks.length === 0 ? <span className="muted-text">{t("calendar.emptyLane")}</span> : null}
                       {dayTasks.map((item) => (
                         <button
                           key={item.id}
@@ -107,23 +118,21 @@ export function CalendarPage() {
                         </div>
                       ))}
                     </div>
-                    {dayEvents.map((item) => (
-                      (() => {
-                        const startAt = item.start_at!;
-                        const endAt = item.end_at ?? startAt;
-                        return (
-                          <button
-                            key={item.id}
-                            type="button"
-                            className="calendar-block block-event"
-                            style={blockStyle(startAt, endAt)}
-                            onClick={() => setSelected({ kind: "work-item", item })}
-                          >
-                            <strong>{item.title}</strong>
-                          </button>
-                        );
-                      })()
-                    ))}
+                    {dayEvents.map((item) => {
+                      const startAt = item.start_at!;
+                      const endAt = item.end_at ?? startAt;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          className="calendar-block block-event"
+                          style={blockStyle(startAt, endAt)}
+                          onClick={() => setSelected({ kind: "work-item", item })}
+                        >
+                          <strong>{item.title}</strong>
+                        </button>
+                      );
+                    })}
                     {dayBlocks.map((block) => {
                       const parent = workItems.find((item) => item.id === block.work_item_id);
                       return (

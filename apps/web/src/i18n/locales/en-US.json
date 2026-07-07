@@ -1,7 +1,10 @@
 {
   "app": {
     "title": "TaskOS",
-    "subtitle": "Personal task and calendar hub"
+    "subtitle": "Personal task and calendar hub",
+    "manualLoading": "Manual loading",
+    "manualError": "Manual unavailable",
+    "manualLoaded": "entries loaded"
   },
   "nav": {
     "calendar": "Calendar",
@@ -19,23 +22,52 @@
     "schedule": "Schedule",
     "confirmTask": "Confirm as Task",
     "confirmEvent": "Confirm as Event",
-    "confirmAndSchedule": "Confirm & Schedule"
+    "confirmAndSchedule": "Confirm & Schedule",
+    "syncNow": "Sync now"
   },
   "calendar": {
     "unscheduled": "Unscheduled",
     "taskLane": "Task Lane",
     "timeline": "Timeline",
-    "empty": "No items scheduled this week"
+    "empty": "No items scheduled this week",
+    "loading": "Loading calendar",
+    "noUnscheduled": "No unscheduled tasks",
+    "emptyLane": "No due tasks"
   },
   "inbox": {
     "title": "Inbox Review",
-    "empty": "No pending drafts"
+    "empty": "No pending drafts",
+    "loading": "Loading drafts",
+    "reviewHint": "Select a draft to review",
+    "detailEmpty": "Nothing to review right now",
+    "kind": "Kind",
+    "titleField": "Title",
+    "deadlineStart": "Deadline / Start",
+    "duration": "Duration (min)",
+    "evidence": "Evidence",
+    "source": "Source"
   },
   "controlCenter": {
     "title": "Control Center",
     "sources": "Sources",
     "rules": "Rules",
-    "models": "Models"
+    "models": "Models",
+    "loadingSources": "Loading sources",
+    "loadingRules": "Loading rules",
+    "active": "Active",
+    "draftRules": "Drafts",
+    "noActiveRules": "No active rules",
+    "noDraftRules": "No rule drafts",
+    "capture": "Capture",
+    "outputs": "Outputs",
+    "polling": "Polling",
+    "manualOnly": "manual-only",
+    "lastSync": "Last sync",
+    "enabledLabel": "Enabled",
+    "currentPreset": "Current preset",
+    "statusEnabled": "Enabled",
+    "statusDisabled": "Disabled",
+    "statusError": "Error"
   },
   "preferenceChat": {
     "title": "Preference Chat",

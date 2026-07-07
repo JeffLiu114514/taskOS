@@ -14,6 +14,12 @@ export function AppShell() {
   const [logsOpen, setLogsOpen] = useState(false);
   const manualQuery = useQuery({ queryKey: ["manual"], queryFn: api.getManualIndex });
 
+  const manualStatus = manualQuery.isPending
+    ? t("app.manualLoading")
+    : manualQuery.isError
+      ? t("app.manualError")
+      : `${manualQuery.data?.length ?? 0} ${t("app.manualLoaded")}`;
+
   return (
     <div className="app-shell">
       <aside className="sidebar">
@@ -40,7 +46,7 @@ export function AppShell() {
         </div>
         <div className="manual-hint">
           <strong>Manual</strong>
-          <span>{manualQuery.data?.length ?? 0} entries loaded</span>
+          <span className="muted-text">{manualStatus}</span>
         </div>
       </aside>
       <div className="content-shell">

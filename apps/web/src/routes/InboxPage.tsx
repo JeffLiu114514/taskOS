@@ -90,6 +90,8 @@ export function InboxPage() {
     },
   });
 
+  const hasDrafts = (draftsQuery.data?.length ?? 0) > 0;
+
   return (
     <div className="page-grid two-column">
       <section className="panel">
@@ -97,44 +99,40 @@ export function InboxPage() {
           <h2>{t("inbox.title")}</h2>
         </div>
         <div className="stack">
-          {draftsQuery.data?.length ? (
-            draftsQuery.data.map((draft) => (
-              <button key={draft.draft_id} type="button" className="panel small-card" onClick={() => hydrate(draft)}>
-                <strong>{String(draft.title.value)}</strong>
-                <span>{draft.candidate_kind}</span>
-              </button>
-            ))
-          ) : (
-            <p>{t("inbox.empty")}</p>
-          )}
+          {draftsQuery.isPending ? <p className="muted-text">{t("inbox.loading")}</p> : null}
+          {!draftsQuery.isPending && hasDrafts
+            ? draftsQuery.data!.map((draft) => (
+                <button key={draft.draft_id} type="button" className="panel small-card" onClick={() => hydrate(draft)}>
+                  <strong>{String(draft.title.value)}</strong>
+                  <span>{draft.candidate_kind}</span>
+                </button>
+              ))
+            : null}
+          {!draftsQuery.isPending && !hasDrafts ? <p>{t("inbox.empty")}</p> : null}
         </div>
       </section>
       <section className="panel">
         {selectedDraft ? (
           <div className="stack">
             <label className="field">
-              <span>Kind</span>
-              <select value={kind} onChange={(event) => setKind(event.target.value as "task" | "event" | "unknown")}>
+              <span>{t("inbox.kind")}</span>
+              <select value={kind} onChange={(event) => setKind(event.target.value as "task" | "event" | "unknown")}> 
                 <option value="task">task</option>
                 <option value="event">event</option>
                 <option value="unknown">unknown</option>
               </select>
             </label>
             <label className="field">
-              <span>Title</span>
+              <span>{t("inbox.titleField")}</span>
               <input value={title} onChange={(event) => setTitle(event.target.value)} />
             </label>
             <label className="field">
-              <span>Deadline / Start</span>
+              <span>{t("inbox.deadlineStart")}</span>
               <input type="datetime-local" value={deadlineAt} onChange={(event) => setDeadlineAt(event.target.value)} />
             </label>
             <label className="field">
-              <span>Duration (min)</span>
-              <input
-                type="number"
-                value={duration}
-                onChange={(event) => setDuration(Number(event.target.value))}
-              />
+              <span>{t("inbox.duration")}</span>
+              <input type="number" value={duration} onChange={(event) => setDuration(Number(event.target.value))} />
             </label>
             <div className="button-row">
               <button type="button" className="text-button" onClick={() => patchMutation.mutate()}>
@@ -154,16 +152,18 @@ export function InboxPage() {
               </button>
             </div>
             <section className="panel subpanel">
-              <h4>Evidence</h4>
+              <h4>{t("inbox.evidence")}</h4>
               <pre>{JSON.stringify(selectedDraft.evidence, null, 2)}</pre>
             </section>
             <section className="panel subpanel">
-              <h4>Source</h4>
+              <h4>{t("inbox.source")}</h4>
               <pre>{JSON.stringify(selectedDraft.traceability, null, 2)}</pre>
             </section>
           </div>
         ) : (
-          <p>{t("inbox.empty")}</p>
+          <p className="muted-text">
+            {draftsQuery.isPending ? t("inbox.loading") : hasDrafts ? t("inbox.reviewHint") : t("inbox.detailEmpty")}
+          </p>
         )}
       </section>
       {scheduleOverlay ? (
