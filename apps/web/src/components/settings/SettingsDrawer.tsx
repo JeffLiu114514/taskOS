@@ -193,7 +193,7 @@ export function SettingsDrawer({
   if (!open) return null;
 
   return (
-    <div className="drawer drawer-right">
+    <div className="drawer drawer-right drawer-settings">
       <div className="section-header">
         <div>
           <h3>{t("settings.title")}</h3>

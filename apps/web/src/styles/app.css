@@ -201,8 +201,8 @@ button {
 
 .setting-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(220px, 260px);
-  gap: 12px;
+  grid-template-columns: minmax(0, 1.15fr) minmax(240px, 300px);
+  gap: 16px;
   align-items: start;
   padding: 12px 0;
   border-bottom: 1px solid #eef2f7;
@@ -212,6 +212,7 @@ button {
   display: flex;
   gap: 8px;
   align-items: flex-start;
+  min-width: 0;
 }
 
 .overlay-backdrop {
@@ -240,6 +241,10 @@ button {
   overflow: auto;
   z-index: 50;
   box-shadow: -20px 0 40px rgba(15, 23, 42, 0.16);
+}
+
+.drawer-settings {
+  width: min(560px, 100vw);
 }
 
 .badge {
@@ -448,6 +453,10 @@ pre {
     grid-template-columns: 1fr;
   }
 
+  .logs-filter-grid {
+    grid-template-columns: 1fr;
+  }
+
   .drawer {
     width: 100vw;
   }
@@ -475,6 +484,37 @@ pre {
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
+}
+
+.logs-drawer {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.logs-filter-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.log-state-card {
+  color: #64748b;
+}
+
+.log-record {
+  background: #f8fafc;
+}
+
+.log-record-meta {
+  margin: 0;
+}
+
+.log-json {
+  padding: 12px;
+  border: 1px solid #dbe3ef;
+  border-radius: 8px;
+  background: #fff;
 }
 
 
@@ -666,6 +706,18 @@ pre {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-wrap: wrap;
+}
+
+.setting-action-row input,
+.setting-action-row select,
+.setting-action-row textarea {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+.setting-action-row .text-button {
+  flex: none;
 }
 
 .settings-import-summary {
@@ -787,6 +839,32 @@ pre {
   max-width: 100%;
   white-space: normal;
   overflow-wrap: anywhere;
+}
+
+.calendar-select-label {
+  min-width: 0;
+}
+
+.calendar-choice-list {
+  gap: 8px;
+}
+
+.calendar-choice-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid #dbe3ef;
+  border-radius: 8px;
+  background: #f8fafc;
+}
+
+.calendar-choice-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
 }
 
 .gmail-oauth-link {

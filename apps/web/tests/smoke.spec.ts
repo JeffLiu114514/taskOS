@@ -227,6 +227,64 @@ test("control center google calendar oauth panel starts localhost auth session",
   }
 });
 
+test("google calendar source detail uses available calendars for selection", async ({ page, request }) => {
+  await request.patch(`${API_BASE}/settings/sources.google_calendar.primary.auth_state`, {
+    data: { value_json: "oauth_connected" },
+  });
+  await request.patch(`${API_BASE}/settings/sources.google_calendar.primary.account_email`, {
+    data: { value_json: "owner@example.com" },
+  });
+  await request.patch(`${API_BASE}/settings/sources.google_calendar.primary.available_calendars`, {
+    data: {
+      value_json: [
+        { id: "owner@example.com", summary: "Owner", primary: true },
+        { id: "alpha", summary: "Alpha", primary: false },
+        { id: "team@group.calendar.google.com", summary: "Team", primary: false },
+      ],
+    },
+  });
+  await request.patch(`${API_BASE}/settings/sources.google_calendar.primary.read_calendars`, {
+    data: { value_json: ["alpha"] },
+  });
+  await request.patch(`${API_BASE}/settings/sources.google_calendar.primary.default_write_calendar`, {
+    data: { value_json: "team@group.calendar.google.com" },
+  });
+
+  try {
+    await page.goto("/control-center");
+    const calendarCard = page.locator(".source-card").filter({ hasText: "Google Calendar" }).first();
+    await calendarCard.getByRole("button", { name: "管理" }).click();
+
+    const detail = page.locator(".source-detail-panel");
+    const readCalendarsRow = detail.locator(".setting-row").filter({ hasText: "读取哪些日历" }).first();
+    await expect(readCalendarsRow.getByRole("checkbox", { name: /Alpha/ })).toBeChecked();
+    await readCalendarsRow.getByRole("checkbox", { name: /Team/ }).check();
+
+    const readCalendarsResponse = await request.get(
+      `${API_BASE}/settings/sources.google_calendar.primary.read_calendars`,
+    );
+    expect((await readCalendarsResponse.json()).value_json).toEqual(["alpha", "team@group.calendar.google.com"]);
+
+    await detail.getByRole("combobox", { name: "默认写入日历" }).selectOption("owner@example.com");
+
+    const defaultWriteResponse = await request.get(
+      `${API_BASE}/settings/sources.google_calendar.primary.default_write_calendar`,
+    );
+    expect((await defaultWriteResponse.json()).value_json).toBe("owner@example.com");
+  } finally {
+    await request.patch(`${API_BASE}/settings/sources.google_calendar.primary.available_calendars`, {
+      data: { value_json: [] },
+    });
+    await request.patch(`${API_BASE}/settings/sources.google_calendar.primary.read_calendars`, {
+      data: { value_json: [] },
+    });
+    await request.patch(`${API_BASE}/settings/sources.google_calendar.primary.default_write_calendar`, {
+      data: { value_json: "primary" },
+    });
+    await request.post(`${API_BASE}/connectors/google-calendar/disconnect`);
+  }
+});
+
 test("control center connector instances expose enable and sync status", async ({ page, request }) => {
   await request.patch(`${API_BASE}/connectors/instances/gmail:personal`, {
     data: { enabled: false },

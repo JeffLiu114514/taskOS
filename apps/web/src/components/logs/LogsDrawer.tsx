@@ -50,7 +50,7 @@ export function LogsDrawer({
   const expandFirstResult = Boolean(severity || stage || connectorId || relatedId || since || until);
 
   return (
-    <div className="drawer drawer-right drawer-wide">
+    <div className="drawer drawer-right drawer-wide logs-drawer">
       <div className="section-header">
         <h3>{t("logs.title")}</h3>
         <div className="button-row">
@@ -62,75 +62,79 @@ export function LogsDrawer({
           </button>
         </div>
       </div>
-      <div className="filter-row">
-        <label className="field compact-field">
-          <span>{t("logs.severity")}</span>
-          <select
-            aria-label={t("logs.severity")}
-            value={severity}
-            onChange={(event) => setSeverity(event.target.value)}
-          >
-            <option value="">{t("logs.all")}</option>
-            <option value="debug">debug</option>
-            <option value="info">info</option>
-            <option value="warning">warning</option>
-            <option value="error">error</option>
-          </select>
-        </label>
-        <label className="field compact-field">
-          <span>{t("logs.stage")}</span>
-          <input aria-label={t("logs.stage")} value={stage} onChange={(event) => setStage(event.target.value)} />
-        </label>
-        <label className="field compact-field">
-          <span>{t("logs.sourceConnector")}</span>
-          <select
-            aria-label={t("logs.sourceConnector")}
-            value={connectorId}
-            onChange={(event) => setConnectorId(event.target.value)}
-          >
-            <option value="">{t("logs.all")}</option>
-            {manifests.map((manifest) => (
-              <option key={manifest.connector_id} value={manifest.connector_id}>
-                {manifest.display_name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="field compact-field">
-          <span>{t("logs.relatedId")}</span>
-          <input
-            aria-label={t("logs.relatedId")}
-            value={relatedId}
-            onChange={(event) => setRelatedId(event.target.value)}
-          />
-        </label>
-        <label className="field compact-field">
-          <span>{t("logs.timeFrom")}</span>
-          <input
-            aria-label={t("logs.timeFrom")}
-            type="datetime-local"
-            value={since}
-            onChange={(event) => setSince(event.target.value)}
-          />
-        </label>
-        <label className="field compact-field">
-          <span>{t("logs.timeTo")}</span>
-          <input
-            aria-label={t("logs.timeTo")}
-            type="datetime-local"
-            value={until}
-            onChange={(event) => setUntil(event.target.value)}
-          />
-        </label>
-      </div>
+      <section className="panel compact-stack">
+        <div className="filter-row logs-filter-grid">
+          <label className="field compact-field">
+            <span>{t("logs.severity")}</span>
+            <select
+              aria-label={t("logs.severity")}
+              value={severity}
+              onChange={(event) => setSeverity(event.target.value)}
+            >
+              <option value="">{t("logs.all")}</option>
+              <option value="debug">debug</option>
+              <option value="info">info</option>
+              <option value="warning">warning</option>
+              <option value="error">error</option>
+            </select>
+          </label>
+          <label className="field compact-field">
+            <span>{t("logs.stage")}</span>
+            <input aria-label={t("logs.stage")} value={stage} onChange={(event) => setStage(event.target.value)} />
+          </label>
+          <label className="field compact-field">
+            <span>{t("logs.sourceConnector")}</span>
+            <select
+              aria-label={t("logs.sourceConnector")}
+              value={connectorId}
+              onChange={(event) => setConnectorId(event.target.value)}
+            >
+              <option value="">{t("logs.all")}</option>
+              {manifests.map((manifest) => (
+                <option key={manifest.connector_id} value={manifest.connector_id}>
+                  {manifest.display_name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="field compact-field">
+            <span>{t("logs.relatedId")}</span>
+            <input
+              aria-label={t("logs.relatedId")}
+              value={relatedId}
+              onChange={(event) => setRelatedId(event.target.value)}
+            />
+          </label>
+          <label className="field compact-field">
+            <span>{t("logs.timeFrom")}</span>
+            <input
+              aria-label={t("logs.timeFrom")}
+              type="datetime-local"
+              value={since}
+              onChange={(event) => setSince(event.target.value)}
+            />
+          </label>
+          <label className="field compact-field">
+            <span>{t("logs.timeTo")}</span>
+            <input
+              aria-label={t("logs.timeTo")}
+              type="datetime-local"
+              value={until}
+              onChange={(event) => setUntil(event.target.value)}
+            />
+          </label>
+        </div>
+      </section>
       <div className="stack">
-        {logsQuery.isPending ? <p>{t("logs.loading")}</p> : null}
-        {!logsQuery.isPending && logs.length === 0 ? <p>{t("logs.noResults")}</p> : null}
+        {logsQuery.isPending ? <div className="panel log-state-card">{t("logs.loading")}</div> : null}
+        {!logsQuery.isPending && logs.length === 0 ? (
+          <div className="panel log-state-card">{t("logs.noResults")}</div>
+        ) : null}
         {logs.map((event, index) => {
           const connectorLabel = resolveConnectorLabel(event, manifests);
           const relatedEntries = Object.entries(event.related_ids).filter(([, value]) => Boolean(value));
           return (
-            <details key={event.id} className="panel compact-stack" open={expandFirstResult && index === 0}>
+            <details key={event.id} className="panel compact-stack log-record" open={expandFirstResult && index === 0}>
               <summary className="log-summary">
                 <span className="compact-stack">
                   <strong>{event.stage}</strong>
@@ -141,7 +145,7 @@ export function LogsDrawer({
                   {connectorLabel ? <span className="badge">{connectorLabel}</span> : null}
                 </span>
               </summary>
-              <p>{new Date(event.timestamp).toLocaleString()}</p>
+              <p className="muted-text log-record-meta">{new Date(event.timestamp).toLocaleString()}</p>
               {relatedEntries.length ? (
                 <div className="compact-stack">
                   <strong>{t("logs.relatedId")}</strong>
@@ -186,7 +190,7 @@ export function LogsDrawer({
                   {t("logs.copyError")}
                 </button>
               </div>
-              <pre>{JSON.stringify(event.details_json, null, 2)}</pre>
+              <pre className="log-json">{JSON.stringify(event.details_json, null, 2)}</pre>
             </details>
           );
         })}

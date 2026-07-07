@@ -28,6 +28,12 @@ type SourceAuthState = {
   accountEmail: string | null;
 };
 
+type AvailableCalendarOption = {
+  id: string;
+  summary: string;
+  primary: boolean;
+};
+
 export function ControlCenterPage() {
   const { t } = useI18n();
   const [tab, setTab] = useState<"sources" | "rules" | "models">("sources");
@@ -47,7 +53,40 @@ export function ControlCenterPage() {
   });
   const settingMutation = useMutation({
     mutationFn: ({ key, value }: { key: string; value: unknown }) => api.patchSetting(key, value),
-    onSuccess: async () => {
+    onMutate: async ({ key, value }) => {
+      await queryClient.cancelQueries({ queryKey: ["settings"] });
+      const previousSettings = queryClient.getQueryData<
+        Array<{ key: string; value_json: unknown; updated_at: string }>
+      >(["settings"]);
+      queryClient.setQueryData(
+        ["settings"],
+        (current: Array<{ key: string; value_json: unknown; updated_at: string }> | undefined) => {
+          const updatedAt = new Date().toISOString();
+          if (!current?.length) {
+            return [{ key, value_json: value, updated_at: updatedAt }];
+          }
+          const exists = current.some((item) => item.key === key);
+          if (!exists) {
+            return [...current, { key, value_json: value, updated_at: updatedAt }];
+          }
+          return current.map((item) =>
+            item.key === key ? { ...item, value_json: value, updated_at: updatedAt } : item,
+          );
+        },
+      );
+      return { previousSettings };
+    },
+    onError: (_error, _variables, context) => {
+      if (context?.previousSettings) {
+        queryClient.setQueryData(["settings"], context.previousSettings);
+      }
+    },
+    onSuccess: async (updated) => {
+      queryClient.setQueryData(
+        ["settings"],
+        (current: Array<{ key: string; value_json: unknown; updated_at: string }> | undefined) =>
+          current?.map((item) => (item.key === updated.key ? updated : item)) ?? [updated],
+      );
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["settings"] }),
         queryClient.invalidateQueries({ queryKey: ["models", "status"] }),
@@ -433,6 +472,15 @@ function SourceDetailPanel({
   const headerTitle = `${manifest.display_name} · ${instance.account_label}`;
   const isGmail = instance.connector_id === "gmail";
   const isGoogleCalendar = instance.connector_id === "google_calendar";
+  const availableCalendars = sourcePrefix ? getAvailableCalendars(settingsMap, sourcePrefix) : [];
+  const readCalendarIds = sourcePrefix
+    ? parseStringList(settingsMap.get(`${sourcePrefix}.read_calendars`))
+    : [];
+  const defaultWriteCalendar = sourcePrefix
+    ? String(settingsMap.get(`${sourcePrefix}.default_write_calendar`) ?? "primary")
+    : "primary";
+  const readCalendarOptions = mergeCalendarOptions(availableCalendars, readCalendarIds);
+  const writeCalendarOptions = mergeCalendarOptions(availableCalendars, [defaultWriteCalendar]);
 
   return (
     <section className="panel source-detail-panel">
@@ -609,20 +657,50 @@ function SourceDetailPanel({
       ) : null}
       {isGoogleCalendar && sourcePrefix ? (
         <>
-          <SourceTextSettingRow
-            label={t("controlCenter.readCalendars")}
-            settingKey={`${sourcePrefix}.read_calendars`}
-            value={stringifyStringList(settingsMap.get(`${sourcePrefix}.read_calendars`))}
-            tooltip={tooltips[`${sourcePrefix}.read_calendars`]}
-            onSave={(value) => onSaveSetting(`${sourcePrefix}.read_calendars`, parseCommaSeparatedList(value))}
-          />
-          <SourceTextSettingRow
-            label={t("controlCenter.defaultWriteCalendar")}
-            settingKey={`${sourcePrefix}.default_write_calendar`}
-            value={String(settingsMap.get(`${sourcePrefix}.default_write_calendar`) ?? "primary")}
-            tooltip={tooltips[`${sourcePrefix}.default_write_calendar`]}
-            onSave={(value) => onSaveSetting(`${sourcePrefix}.default_write_calendar`, value)}
-          />
+          {readCalendarOptions.length ? (
+            <SourceChecklistSettingRow
+              label={t("controlCenter.readCalendars")}
+              settingKey={`${sourcePrefix}.read_calendars`}
+              options={readCalendarOptions}
+              selectedIds={readCalendarIds}
+              tooltip={tooltips[`${sourcePrefix}.read_calendars`]}
+              onToggle={(calendarId, checked) => {
+                const nextIds = new Set(readCalendarIds);
+                if (checked) {
+                  nextIds.add(calendarId);
+                } else {
+                  nextIds.delete(calendarId);
+                }
+                onSaveSetting(`${sourcePrefix}.read_calendars`, Array.from(nextIds));
+              }}
+            />
+          ) : (
+            <SourceTextSettingRow
+              label={t("controlCenter.readCalendars")}
+              settingKey={`${sourcePrefix}.read_calendars`}
+              value={stringifyStringList(settingsMap.get(`${sourcePrefix}.read_calendars`))}
+              tooltip={tooltips[`${sourcePrefix}.read_calendars`]}
+              onSave={(value) => onSaveSetting(`${sourcePrefix}.read_calendars`, parseCommaSeparatedList(value))}
+            />
+          )}
+          {writeCalendarOptions.length ? (
+            <SourceSelectSettingRow
+              label={t("controlCenter.defaultWriteCalendar")}
+              settingKey={`${sourcePrefix}.default_write_calendar`}
+              value={defaultWriteCalendar}
+              tooltip={tooltips[`${sourcePrefix}.default_write_calendar`]}
+              options={writeCalendarOptions}
+              onSave={(value) => onSaveSetting(`${sourcePrefix}.default_write_calendar`, value)}
+            />
+          ) : (
+            <SourceTextSettingRow
+              label={t("controlCenter.defaultWriteCalendar")}
+              settingKey={`${sourcePrefix}.default_write_calendar`}
+              value={defaultWriteCalendar}
+              tooltip={tooltips[`${sourcePrefix}.default_write_calendar`]}
+              onSave={(value) => onSaveSetting(`${sourcePrefix}.default_write_calendar`, value)}
+            />
+          )}
           <SourceToggleSettingRow
             label={t("settings.labels.autoImportCalendarItems")}
             settingKey="calendar.auto_import_calendar_items"
@@ -834,21 +912,10 @@ function GoogleCalendarOAuthPanel({
     setLoginHint((current) => current || authState.accountEmail || "");
   }, [authState.accountEmail]);
 
-  const availableCalendars = useMemo(() => {
-    const raw = settingsMap.get(`${sourcePrefix}.available_calendars`);
-    if (!Array.isArray(raw)) return [];
-    return raw
-      .filter(
-        (item): item is Record<string, unknown> =>
-          Boolean(item) && typeof item === "object",
-      )
-      .map((item) => ({
-        id: String(item.id ?? ""),
-        summary: String(item.summary ?? item.id ?? ""),
-        primary: Boolean(item.primary),
-      }))
-      .filter((item) => item.id);
-  }, [settingsMap, sourcePrefix]);
+  const availableCalendars = useMemo(
+    () => getAvailableCalendars(settingsMap, sourcePrefix),
+    [settingsMap, sourcePrefix],
+  );
 
   const startMutation = useMutation({
     mutationFn: () =>
@@ -989,9 +1056,7 @@ function GoogleCalendarOAuthPanel({
             <div className="inline-tags oauth-calendar-tags">
               {availableCalendars.map((calendar) => (
                 <span key={calendar.id} className="badge badge-muted oauth-calendar-badge">
-                  {calendar.primary
-                    ? `${calendar.summary} (${calendar.id}, primary)`
-                    : `${calendar.summary} (${calendar.id})`}
+                  {formatCalendarOptionLabel(calendar)}
                 </span>
               ))}
             </div>
@@ -1076,6 +1141,104 @@ function SourceToggleSettingRow({
   );
 }
 
+function SourceSelectSettingRow({
+  label,
+  settingKey,
+  value,
+  options,
+  tooltip,
+  onSave,
+}: {
+  label: string;
+  settingKey: string;
+  value: string;
+  options: AvailableCalendarOption[];
+  tooltip?: HelpTooltipEntry;
+  onSave: (value: string) => void;
+}) {
+  return (
+    <div className="setting-row source-detail-row">
+      <div className="setting-heading">
+        <div className="setting-label">
+          <span>{label}</span>
+          {tooltip ? <HelpTooltip title={tooltip.title} body={tooltip.body} /> : null}
+        </div>
+        <span className="setting-key">{settingKey}</span>
+      </div>
+      <label className="field calendar-select-label">
+        <select aria-label={label} value={value} onChange={(event) => onSave(event.target.value)}>
+          {options.map((option) => (
+            <option key={option.id} value={option.id}>
+              {formatCalendarOptionLabel(option)}
+            </option>
+          ))}
+        </select>
+      </label>
+    </div>
+  );
+}
+
+function SourceChecklistSettingRow({
+  label,
+  settingKey,
+  options,
+  selectedIds,
+  tooltip,
+  onToggle,
+}: {
+  label: string;
+  settingKey: string;
+  options: AvailableCalendarOption[];
+  selectedIds: string[];
+  tooltip?: HelpTooltipEntry;
+  onToggle: (calendarId: string, checked: boolean) => void;
+}) {
+  const selectedKey = selectedIds.join("\u0000");
+  const [draftSelectedIds, setDraftSelectedIds] = useState(selectedIds);
+
+  useEffect(() => {
+    setDraftSelectedIds(selectedIds);
+  }, [selectedKey]);
+
+  return (
+    <div className="setting-row source-detail-row">
+      <div className="setting-heading">
+        <div className="setting-label">
+          <span>{label}</span>
+          {tooltip ? <HelpTooltip title={tooltip.title} body={tooltip.body} /> : null}
+        </div>
+        <span className="setting-key">{settingKey}</span>
+      </div>
+      <div className="setting-action-stack calendar-choice-list">
+        {options.map((option) => {
+          const optionLabel = formatCalendarOptionLabel(option);
+          const checked = draftSelectedIds.includes(option.id);
+          return (
+            <label key={option.id} className="calendar-choice-item">
+              <div className="calendar-choice-copy">
+                <strong>{option.summary}</strong>
+                {option.summary !== option.id ? <span className="muted-text">{option.id}</span> : null}
+              </div>
+              <input
+                aria-label={optionLabel}
+                type="checkbox"
+                checked={checked}
+                onChange={(event) => {
+                  const nextSelectedIds = event.target.checked
+                    ? [...draftSelectedIds.filter((item) => item !== option.id), option.id]
+                    : draftSelectedIds.filter((item) => item !== option.id);
+                  setDraftSelectedIds(nextSelectedIds);
+                  onToggle(option.id, event.target.checked);
+                }}
+              />
+            </label>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 function ModelTextSettingRow({
   label,
   value,
@@ -1136,11 +1299,63 @@ function stringifyStringList(value: unknown): string {
   return Array.isArray(value) ? value.join(", ") : "";
 }
 
+function parseStringList(value: unknown): string[] {
+  return Array.isArray(value)
+    ? value
+        .map((item) => String(item).trim())
+        .filter(Boolean)
+    : [];
+}
+
 function parseCommaSeparatedList(value: string): string[] {
   return value
     .split(",")
     .map((item) => item.trim())
     .filter(Boolean);
+}
+
+function getAvailableCalendars(
+  settingsMap: Map<string, unknown>,
+  sourcePrefix: string,
+): AvailableCalendarOption[] {
+  const raw = settingsMap.get(`${sourcePrefix}.available_calendars`);
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter(
+      (item): item is Record<string, unknown> =>
+        Boolean(item) && typeof item === "object",
+    )
+    .map((item) => ({
+      id: String(item.id ?? ""),
+      summary: String(item.summary ?? item.id ?? ""),
+      primary: Boolean(item.primary),
+    }))
+    .filter((item) => item.id);
+}
+
+function mergeCalendarOptions(
+  calendars: AvailableCalendarOption[],
+  selectedIds: string[],
+): AvailableCalendarOption[] {
+  const seenIds = new Set(calendars.map((calendar) => calendar.id));
+  const extras = selectedIds
+    .map((calendarId) => calendarId.trim())
+    .filter((calendarId) => calendarId && !seenIds.has(calendarId))
+    .map((calendarId) => ({
+      id: calendarId,
+      summary: calendarId,
+      primary: calendarId === "primary",
+    }));
+  return [...calendars, ...extras];
+}
+
+function formatCalendarOptionLabel(calendar: AvailableCalendarOption): string {
+  if (calendar.primary) {
+    return calendar.summary === calendar.id
+      ? `${calendar.summary} (primary)`
+      : `${calendar.summary} (${calendar.id}, primary)`;
+  }
+  return calendar.summary === calendar.id ? calendar.summary : `${calendar.summary} (${calendar.id})`;
 }
 
 function formatStatus(
