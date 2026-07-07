@@ -111,7 +111,9 @@ test("manual book search resolves publish guidance by intent", async ({ page, re
   await expect(manualDrawer).toContainText("automation.ask_before_calendar_publish");
   await expect(manualDrawer).toContainText("Confirm & Schedule 后直接发布到 Google Calendar");
   await manualDrawer.getByRole("button", { name: "确认并安排后自动发布" }).click();
-  await expect(manualDrawer).toContainText("当前仓库仍未接入真实外部发布");
+  await expect(manualDrawer).toContainText(
+    "真实 Google Calendar OAuth 会触发真实外部发布；local stub 连接则只记录本地占位状态。",
+  );
 });
 
 

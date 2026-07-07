@@ -201,7 +201,7 @@ button {
 
 .setting-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 180px;
+  grid-template-columns: minmax(0, 1fr) minmax(220px, 260px);
   gap: 12px;
   align-items: start;
   padding: 12px 0;
@@ -779,6 +779,16 @@ pre {
   min-width: 0;
 }
 
+.oauth-calendar-tags {
+  gap: 8px;
+}
+
+.oauth-calendar-badge {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .gmail-oauth-link {
   text-decoration: none;
 }
@@ -914,6 +924,12 @@ pre {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  min-width: 0;
+}
+
+.key-value-grid strong,
+.key-value-grid span:not(.badge):not(.muted-text) {
+  overflow-wrap: anywhere;
 }
 
 .source-snapshot {

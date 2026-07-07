@@ -514,6 +514,15 @@ function SourceDetailPanel({
               {t("controlCenter.disconnectSource")}
             </button>
           </>
+        ) : authState.status === "oauth_connected" ? (
+          <button
+            type="button"
+            className="text-button"
+            disabled={authPending}
+            onClick={() => onAuthAction("disconnect")}
+          >
+            {t("controlCenter.disconnectSource")}
+          </button>
         ) : (
           <button
             type="button"
@@ -977,13 +986,15 @@ function GoogleCalendarOAuthPanel({
         <div className="gmail-oauth-meta">
           <div>
             <span className="muted-text">{t("controlCenter.availableCalendars")}</span>
-            <strong>
-              {availableCalendars
-                .map((calendar) =>
-                  calendar.primary ? `${calendar.summary} (${calendar.id}, primary)` : `${calendar.summary} (${calendar.id})`,
-                )
-                .join(", ")}
-            </strong>
+            <div className="inline-tags oauth-calendar-tags">
+              {availableCalendars.map((calendar) => (
+                <span key={calendar.id} className="badge badge-muted oauth-calendar-badge">
+                  {calendar.primary
+                    ? `${calendar.summary} (${calendar.id}, primary)`
+                    : `${calendar.summary} (${calendar.id})`}
+                </span>
+              ))}
+            </div>
           </div>
         </div>
       ) : null}
