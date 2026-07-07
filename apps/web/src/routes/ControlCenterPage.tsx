@@ -8,6 +8,7 @@ import {
   type HelpTooltipEntry,
 } from "../api/client";
 import { getApiErrorMessage } from "../api/errors";
+import { formatRuleKindLabel } from "../i18n/domainLabels";
 import { useI18n } from "../i18n";
 import { formatDateTimeForLocale } from "../i18n/format";
 import { HelpTooltip } from "../components/help/HelpTooltip";
@@ -290,7 +291,7 @@ export function ControlCenterPage() {
             {activeRulesQuery.data?.map((rule) => (
               <div key={rule.id} className="compact-stack">
                 <strong>{rule.title}</strong>
-                <span className="muted-text">{rule.rule_kind}</span>
+                <span className="muted-text">{formatRuleKindLabel(t, rule.rule_kind)}</span>
               </div>
             ))}
           </section>
@@ -303,7 +304,7 @@ export function ControlCenterPage() {
             {draftsQuery.data?.map((rule) => (
               <div key={rule.id} className="compact-stack">
                 <strong>{rule.title}</strong>
-                <span className="muted-text">{rule.rule_kind}</span>
+                <span className="muted-text">{formatRuleKindLabel(t, rule.rule_kind)}</span>
               </div>
             ))}
           </section>
@@ -325,7 +326,7 @@ export function ControlCenterPage() {
             </div>
             <div className="setting-row">
               <div className="setting-label">
-                <span>models.active_preset</span>
+                <span>{t("settings.labels.activePreset")}</span>
                 {tooltips["models.active_preset"] ? (
                   <HelpTooltip
                     title={tooltips["models.active_preset"].title}
@@ -337,10 +338,10 @@ export function ControlCenterPage() {
                 value={modelPreset}
                 onChange={(event) => settingMutation.mutate({ key: "models.active_preset", value: event.target.value })}
               >
-                <option value="local_cheap">Local Cheap</option>
-                <option value="balanced">Balanced</option>
-                <option value="quality_first">Quality First</option>
-                <option value="manual">Manual</option>
+                <option value="local_cheap">{t("settings.options.localCheap")}</option>
+                <option value="balanced">{t("settings.options.balanced")}</option>
+                <option value="quality_first">{t("settings.options.qualityFirst")}</option>
+                <option value="manual">{t("settings.options.manual")}</option>
               </select>
             </div>
             <div className="setting-row">

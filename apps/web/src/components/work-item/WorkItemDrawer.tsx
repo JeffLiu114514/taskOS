@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom";
 import type { ConfirmedWorkItem, ScheduleBlock } from "@taskos/shared-schemas";
 import { getApiErrorMessage } from "../../api/errors";
 import { api, type ScheduleOption } from "../../api/client";
+import { formatWorkItemStatusLabel } from "../../i18n/domainLabels";
 import { useI18n } from "../../i18n";
 import { formatDateTimeForLocale, formatTimeForLocale } from "../../i18n/format";
 import { formatReasonCodeLabel } from "../../i18n/reasonCodes";
@@ -151,7 +152,9 @@ export function WorkItemDrawer({
               {selected.kind === "work-item" && selected.item.kind === "event" && selected.item.locked ? (
                 <span className="badge badge-muted">{t("workItem.locked")}</span>
               ) : null}
-              {selected.kind === "work-item" ? <span className="badge badge-muted">{selected.item.status}</span> : null}
+              {selected.kind === "work-item" ? (
+                <span className="badge badge-muted">{formatWorkItemStatusLabel(t, selected.item.status)}</span>
+              ) : null}
               {selected.kind === "schedule-block" && publishedCalendar ? (
                 <span className="badge badge-muted">
                   {publishedCalendar.mode === "oauth_live"
@@ -201,7 +204,7 @@ export function WorkItemDrawer({
                 </div>
                 <div>
                   <span className="muted-text">{t("workItem.status")}</span>
-                  <strong>{selected.item.status}</strong>
+                  <strong>{formatWorkItemStatusLabel(t, selected.item.status)}</strong>
                 </div>
               </div>
               {selected.item.kind === "task" ? (
@@ -271,7 +274,7 @@ export function WorkItemDrawer({
                 </div>
                 <div>
                   <span className="muted-text">{t("workItem.status")}</span>
-                  <strong>{currentBlock.status}</strong>
+                  <strong>{formatWorkItemStatusLabel(t, currentBlock.status)}</strong>
                 </div>
               </div>
             </section>

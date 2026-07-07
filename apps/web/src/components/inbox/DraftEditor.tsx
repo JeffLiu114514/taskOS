@@ -1,4 +1,5 @@
 import type { WorkItemDraft } from "@taskos/shared-schemas";
+import { formatDraftKindLabel, formatDraftStatusLabel } from "../../i18n/domainLabels";
 import { useI18n } from "../../i18n";
 
 export function DraftEditor({
@@ -59,8 +60,8 @@ export function DraftEditor({
       <div className="section-header">
         <div className="compact-stack">
           <div className="inline-tags">
-            <span className="badge badge-muted">{draft.candidate_kind}</span>
-            <span className="badge badge-muted">{draft.status}</span>
+            <span className="badge badge-muted">{formatDraftKindLabel(t, draft.candidate_kind)}</span>
+            <span className="badge badge-muted">{formatDraftStatusLabel(t, draft.status)}</span>
           </div>
           <h3>{title}</h3>
         </div>
@@ -72,9 +73,9 @@ export function DraftEditor({
           <label className="field">
             <span>{t("inbox.kind")}</span>
             <select value={kind} onChange={(event) => onKindChange(event.target.value as "task" | "event" | "unknown")}>
-              <option value="task">task</option>
-              <option value="event">event</option>
-              <option value="unknown">unknown</option>
+              <option value="task">{formatDraftKindLabel(t, "task")}</option>
+              <option value="event">{formatDraftKindLabel(t, "event")}</option>
+              <option value="unknown">{formatDraftKindLabel(t, "unknown")}</option>
             </select>
           </label>
           <label className="field review-field-wide">

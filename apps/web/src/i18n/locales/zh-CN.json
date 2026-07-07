@@ -40,6 +40,9 @@
     "title": "Inbox 审阅",
     "empty": "没有待处理草稿",
     "loading": "正在加载草稿",
+    "statusPendingReview": "待审阅",
+    "statusConfirmed": "已确认",
+    "statusIgnored": "已忽略",
     "reviewHint": "选择一条草稿开始审阅",
     "detailEmpty": "当前没有可审阅内容",
     "kind": "类型",
@@ -167,7 +170,14 @@
   },
   "preferenceChat": {
     "title": "偏好对话",
-    "placeholder": "例如：上午 9 到 11 点留给 deep work。"
+    "preferenceLabel": "偏好内容",
+    "placeholder": "例如：上午 9 到 11 点留给 deep work。",
+    "send": "发送",
+    "ruleDrafts": "规则草稿",
+    "activeRules": "生效规则",
+    "confirmRule": "确认",
+    "emptyDrafts": "还没有规则草稿。",
+    "emptyActiveRules": "还没有生效规则。"
   },
   "settings": {
     "title": "设置",
@@ -257,6 +267,10 @@
   "logs": {
     "title": "日志",
     "severity": "级别",
+    "levelDebug": "调试",
+    "levelInfo": "信息",
+    "levelWarning": "警告",
+    "levelError": "错误",
     "stage": "阶段",
     "all": "全部",
     "sourceConnector": "来源连接器",
@@ -326,9 +340,16 @@
       "calendar_import": "来自日历导入"
     }
   },
+  "ruleKinds": {
+    "energyWindow": "精力时间窗",
+    "projectPriorityDelta": "项目优先级",
+    "unavailableWindow": "不可安排时段",
+    "generalPreference": "通用偏好"
+  },
   "workItem": {
     "typeTask": "任务",
     "typeEvent": "事件",
+    "typeUnknown": "未知",
     "typeScheduleBlock": "日程块",
     "when": "时间",
     "plan": "计划",
@@ -379,6 +400,12 @@
     "publishStatusPublishedStub": "已发布（本地占位）",
     "publishStatusPublishedLive": "已发布（真实日历）",
     "publishStatusNotPublished": "未发布",
+    "statusBacklog": "待安排",
+    "statusReady": "已就绪",
+    "statusScheduled": "已排入日程",
+    "statusInProgress": "进行中",
+    "statusCompleted": "已完成",
+    "statusCancelled": "已取消",
     "publishTargetCalendar": "目标日历",
     "publishAccount": "账号",
     "publishedAt": "发布时间",

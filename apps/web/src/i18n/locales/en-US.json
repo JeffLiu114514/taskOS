@@ -40,6 +40,9 @@
     "title": "Inbox Review",
     "empty": "No pending drafts",
     "loading": "Loading drafts",
+    "statusPendingReview": "Pending review",
+    "statusConfirmed": "Confirmed",
+    "statusIgnored": "Ignored",
     "reviewHint": "Select a draft to review",
     "detailEmpty": "Nothing to review right now",
     "kind": "Kind",
@@ -167,7 +170,14 @@
   },
   "preferenceChat": {
     "title": "Preference Chat",
-    "placeholder": "For example: keep 9 to 11 AM for deep work."
+    "preferenceLabel": "Preference",
+    "placeholder": "For example: keep 9 to 11 AM for deep work.",
+    "send": "Send",
+    "ruleDrafts": "Rule drafts",
+    "activeRules": "Active rules",
+    "confirmRule": "Confirm",
+    "emptyDrafts": "No rule drafts yet.",
+    "emptyActiveRules": "No active rules yet."
   },
   "settings": {
     "title": "Settings",
@@ -257,6 +267,10 @@
   "logs": {
     "title": "Logs",
     "severity": "Severity",
+    "levelDebug": "Debug",
+    "levelInfo": "Info",
+    "levelWarning": "Warning",
+    "levelError": "Error",
     "stage": "Stage",
     "all": "All",
     "sourceConnector": "Source Connector",
@@ -326,9 +340,16 @@
       "calendar_import": "Imported from calendar"
     }
   },
+  "ruleKinds": {
+    "energyWindow": "Energy window",
+    "projectPriorityDelta": "Project priority",
+    "unavailableWindow": "Unavailable window",
+    "generalPreference": "General preference"
+  },
   "workItem": {
     "typeTask": "Task",
     "typeEvent": "Event",
+    "typeUnknown": "Unknown",
     "typeScheduleBlock": "Schedule Block",
     "when": "When",
     "plan": "Plan",
@@ -379,6 +400,12 @@
     "publishStatusPublishedStub": "Published (local stub)",
     "publishStatusPublishedLive": "Published (live)",
     "publishStatusNotPublished": "Not Published",
+    "statusBacklog": "Backlog",
+    "statusReady": "Ready",
+    "statusScheduled": "Scheduled",
+    "statusInProgress": "In progress",
+    "statusCompleted": "Completed",
+    "statusCancelled": "Cancelled",
     "publishTargetCalendar": "Target Calendar",
     "publishAccount": "Account",
     "publishedAt": "Published At",

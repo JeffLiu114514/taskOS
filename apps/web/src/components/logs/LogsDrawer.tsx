@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { api, type ConnectorManifest, type LogFilters } from "../../api/client";
+import { formatLogSeverityLabel } from "../../i18n/domainLabels";
 import { useI18n } from "../../i18n";
 import { formatDateTimeForLocale } from "../../i18n/format";
 
@@ -73,10 +74,10 @@ export function LogsDrawer({
               onChange={(event) => setSeverity(event.target.value)}
             >
               <option value="">{t("logs.all")}</option>
-              <option value="debug">debug</option>
-              <option value="info">info</option>
-              <option value="warning">warning</option>
-              <option value="error">error</option>
+              <option value="debug">{formatLogSeverityLabel(t, "debug")}</option>
+              <option value="info">{formatLogSeverityLabel(t, "info")}</option>
+              <option value="warning">{formatLogSeverityLabel(t, "warning")}</option>
+              <option value="error">{formatLogSeverityLabel(t, "error")}</option>
             </select>
           </label>
           <label className="field compact-field">
@@ -142,7 +143,7 @@ export function LogsDrawer({
                   <span>{event.message}</span>
                 </span>
                 <span className="inline-tags">
-                  <span className="badge">{event.severity}</span>
+                  <span className="badge">{formatLogSeverityLabel(t, event.severity)}</span>
                   {connectorLabel ? <span className="badge">{connectorLabel}</span> : null}
                 </span>
               </summary>

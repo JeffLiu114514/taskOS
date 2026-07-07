@@ -53,6 +53,26 @@ test("app boots with the persisted ui language from settings", async ({ page, re
   }
 });
 
+test("preference chat uses localized labels and shows formatted rule kinds", async ({ page, request }) => {
+  await request.patch(`${API_BASE}/settings/language.ui_language`, {
+    data: { value_json: "zh-CN" },
+  });
+
+  await page.goto("/preference-chat");
+  await expect(page.getByRole("heading", { name: "偏好对话" })).toBeVisible();
+  await expect(page.getByText("偏好内容")).toBeVisible();
+  await expect(page.getByRole("button", { name: "发送" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "规则草稿" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "生效规则" })).toBeVisible();
+
+  await page.getByRole("textbox").fill("上午 9 到 11 点留给 deep work。");
+  await page.getByRole("button", { name: "发送" }).click();
+
+  await expect(page.getByText("保留上午专注时段").first()).toBeVisible();
+  await expect(page.getByText("精力时间窗").first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "确认" }).first()).toBeVisible();
+});
+
 test("manual capture reaches inbox and confirms into calendar", async ({ page }) => {
   const messageTitle = "Jeff smoke task";
   await page.goto("/calendar");

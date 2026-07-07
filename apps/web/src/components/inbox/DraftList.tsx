@@ -1,4 +1,5 @@
 import type { WorkItemDraft } from "@taskos/shared-schemas";
+import { formatDraftKindLabel, formatDraftStatusLabel } from "../../i18n/domainLabels";
 import { useI18n } from "../../i18n";
 
 export function DraftList({
@@ -39,8 +40,8 @@ export function DraftList({
                   <div className="section-header compact-header">
                     <strong className="draft-card-title">{title}</strong>
                     <div className="inline-tags">
-                      <span className="badge badge-muted">{draft.candidate_kind}</span>
-                      <span className="badge badge-muted">{draft.status}</span>
+                      <span className="badge badge-muted">{formatDraftKindLabel(t, draft.candidate_kind)}</span>
+                      <span className="badge badge-muted">{formatDraftStatusLabel(t, draft.status)}</span>
                     </div>
                   </div>
                   <div className="draft-card-meta">
