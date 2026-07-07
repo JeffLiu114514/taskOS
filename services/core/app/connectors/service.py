@@ -1,9 +1,17 @@
 from __future__ import annotations
 
+import base64
+import hashlib
+import html
+import json
+import secrets
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from email.utils import parseaddr, parsedate_to_datetime
+from urllib.parse import urlencode
 from uuid import uuid4
 
+import httpx
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
 
@@ -26,10 +34,14 @@ from app.domain.schemas import (
     ConnectorStatus,
     ConnectorSyncResult,
     DurationEstimate,
+    GmailOAuthSessionStatus,
+    GmailOAuthStartRequest,
+    GmailOAuthStartResponse,
     ValueWithConfidence,
     WorkItemDraft,
 )
 from app.logs.service import write_log
+from app.security.secret_store import SecretReference, get_secret_store
 from app.settings.service import ensure_default_settings
 
 CONNECTOR_INSTANCE_IDS = {
@@ -50,6 +62,12 @@ GMAIL_SOURCE_PREFIX = "sources.gmail.personal"
 GOOGLE_CALENDAR_CONNECTOR_ID = "google_calendar"
 GOOGLE_CALENDAR_INSTANCE_ID = "google_calendar:primary"
 GOOGLE_CALENDAR_SOURCE_PREFIX = "sources.google_calendar.primary"
+GMAIL_OAUTH_SCOPE = "https://www.googleapis.com/auth/gmail.readonly"
+GMAIL_OAUTH_AUTHORIZE_URL = "https://accounts.google.com/o/oauth2/v2/auth"
+GMAIL_OAUTH_TOKEN_URL = "https://oauth2.googleapis.com/token"
+GMAIL_PROFILE_URL = "https://gmail.googleapis.com/gmail/v1/users/me/profile"
+GMAIL_OAUTH_SESSION_TTL = timedelta(minutes=15)
+GMAIL_SECRET_NAMESPACE = "gmail.oauth"
 
 
 @dataclass
@@ -81,6 +99,30 @@ class GoogleCalendarStubItem:
     deep_link: str
     raw_text: str
     provider_revision: str
+
+
+@dataclass
+class GmailOAuthSession:
+    session_id: str
+    state: str
+    client_id: str
+    client_secret: str | None
+    login_hint: str | None
+    redirect_uri: str
+    code_verifier: str
+    authorize_url: str
+    created_at: datetime
+    status: str = "pending_user"
+    account_email: str | None = None
+    error_message: str | None = None
+
+    @property
+    def expires_at(self) -> datetime:
+        return self.created_at + GMAIL_OAUTH_SESSION_TTL
+
+
+_GMAIL_OAUTH_SESSIONS: dict[str, GmailOAuthSession] = {}
+_GMAIL_OAUTH_SESSION_IDS_BY_STATE: dict[str, str] = {}
 
 
 def list_connector_manifests() -> list[ConnectorManifest]:
@@ -177,6 +219,206 @@ def update_connector_instance(
     return _serialize_instance(row)
 
 
+def start_gmail_oauth_session(
+    db: Session,
+    body: GmailOAuthStartRequest,
+    *,
+    base_url: str,
+) -> GmailOAuthStartResponse:
+    ensure_default_settings(db)
+    ensure_connector_instances(db)
+    client_id = body.client_id.strip()
+    if not client_id:
+        raise TaskOSError(
+            "Gmail OAuth client ID is required.",
+            400,
+            "gmail_oauth_client_id_required",
+        )
+
+    row = _get_default_instance(db, GMAIL_CONNECTOR_ID)
+    code_verifier = _generate_pkce_code_verifier()
+    code_challenge = _generate_pkce_code_challenge(code_verifier)
+    session_id = str(uuid4())
+    state = secrets.token_urlsafe(24)
+    redirect_uri = f"{base_url.rstrip('/')}/connectors/gmail/oauth/callback"
+    authorize_params = {
+        "client_id": client_id,
+        "redirect_uri": redirect_uri,
+        "response_type": "code",
+        "scope": GMAIL_OAUTH_SCOPE,
+        "access_type": "offline",
+        "prompt": "consent",
+        "code_challenge": code_challenge,
+        "code_challenge_method": "S256",
+        "state": state,
+    }
+    if body.login_hint:
+        authorize_params["login_hint"] = body.login_hint.strip()
+    authorize_url = f"{GMAIL_OAUTH_AUTHORIZE_URL}?{urlencode(authorize_params)}"
+    session = GmailOAuthSession(
+        session_id=session_id,
+        state=state,
+        client_id=client_id,
+        client_secret=body.client_secret.strip() if body.client_secret else None,
+        login_hint=body.login_hint.strip() if body.login_hint else None,
+        redirect_uri=redirect_uri,
+        code_verifier=code_verifier,
+        authorize_url=authorize_url,
+        created_at=datetime.utcnow(),
+    )
+    _GMAIL_OAUTH_SESSIONS[session_id] = session
+    _GMAIL_OAUTH_SESSION_IDS_BY_STATE[state] = session_id
+    _upsert_setting(db, f"{GMAIL_SOURCE_PREFIX}.oauth_client_id", client_id)
+    write_log(
+        db,
+        severity="info",
+        stage="connector_auth_started",
+        message="Gmail OAuth flow started",
+        related_ids={"connector_instance_id": row.id},
+        details={"connector_id": row.connector_id, "redirect_uri": redirect_uri},
+    )
+    return GmailOAuthStartResponse(
+        auth_session_id=session.session_id,
+        authorize_url=session.authorize_url,
+        redirect_uri=session.redirect_uri,
+        expires_at=session.expires_at,
+    )
+
+
+def get_gmail_oauth_session_status(session_id: str) -> GmailOAuthSessionStatus:
+    session = _require_gmail_oauth_session(session_id)
+    return GmailOAuthSessionStatus(
+        auth_session_id=session.session_id,
+        status=session.status,
+        authorize_url=session.authorize_url,
+        redirect_uri=session.redirect_uri,
+        expires_at=session.expires_at,
+        account_email=session.account_email,
+        error_message=session.error_message,
+    )
+
+
+def finish_gmail_oauth_session(
+    db: Session,
+    session_id: str,
+    *,
+    code: str,
+) -> ConnectorConnectionResult:
+    ensure_default_settings(db)
+    ensure_connector_instances(db)
+    session = _require_gmail_oauth_session(session_id)
+    if session.expires_at < datetime.utcnow():
+        session.status = "error"
+        session.error_message = "This Gmail OAuth session expired. Start a new one."
+        raise TaskOSError(session.error_message, 400, "gmail_oauth_session_expired")
+
+    token_bundle = _exchange_gmail_authorization_code(session, code.strip())
+    if not str(token_bundle.get("refresh_token") or "").strip():
+        existing_bundle = _load_gmail_secret_bundle(db)
+        if existing_bundle is not None:
+            token_bundle["refresh_token"] = str(existing_bundle.get("refresh_token") or "").strip()
+    if not str(token_bundle.get("refresh_token") or "").strip():
+        raise TaskOSError(
+            (
+                "Gmail OAuth completed but no refresh token was returned. "
+                "Reconnect with consent again."
+            ),
+            502,
+            "gmail_oauth_missing_refresh_token",
+        )
+    profile = _fetch_gmail_profile(token_bundle["access_token"])
+    account_email = str(profile.get("emailAddress") or "").strip()
+    if not account_email:
+        raise TaskOSError(
+            "Gmail OAuth completed but no account email was returned.",
+            502,
+            "gmail_profile_missing_email",
+        )
+
+    token_bundle["account_email"] = account_email
+    token_bundle["history_id"] = str(profile.get("historyId") or "")
+    ref = _store_gmail_secret_bundle(db, token_bundle)
+
+    row = _get_default_instance(db, GMAIL_CONNECTOR_ID)
+    _upsert_setting(db, f"{GMAIL_SOURCE_PREFIX}.auth_state", "oauth_connected")
+    _upsert_setting(db, f"{GMAIL_SOURCE_PREFIX}.account_email", account_email)
+    _upsert_setting(db, f"{GMAIL_SOURCE_PREFIX}.secret_ref", ref.model_dump())
+    _upsert_setting(db, f"{GMAIL_SOURCE_PREFIX}.last_history_id", token_bundle["history_id"])
+    row.enabled = True
+    row.last_error = None
+    row.updated_at = datetime.utcnow()
+    db.commit()
+    db.refresh(row)
+
+    session.status = "connected"
+    session.account_email = account_email
+    session.error_message = None
+    _GMAIL_OAUTH_SESSION_IDS_BY_STATE.pop(session.state, None)
+    session.client_secret = None
+    session.code_verifier = ""
+
+    write_log(
+        db,
+        severity="info",
+        stage="connector_auth_connected",
+        message="Connector connected via Gmail OAuth",
+        related_ids={"connector_instance_id": row.id},
+        details={
+            "connector_id": row.connector_id,
+            "account_email": account_email,
+            "auth_mode": "oauth_localhost",
+        },
+    )
+    return ConnectorConnectionResult(
+        instance=_serialize_instance(row),
+        auth_state="oauth_connected",
+        account_email=account_email,
+        message="Gmail OAuth connected. Sync now will use the live mailbox.",
+    )
+
+
+def handle_gmail_oauth_callback(
+    db: Session,
+    *,
+    code: str | None,
+    state: str | None,
+    error: str | None,
+) -> str:
+    if not state:
+        return _oauth_callback_html(
+            "Gmail OAuth failed",
+            "Missing OAuth state. Start the flow again.",
+        )
+    session_id = _GMAIL_OAUTH_SESSION_IDS_BY_STATE.get(state)
+    if not session_id:
+        return _oauth_callback_html(
+            "Gmail OAuth failed",
+            "The OAuth session could not be found. Start the flow again.",
+        )
+    session = _require_gmail_oauth_session(session_id)
+    if error:
+        session.status = "error"
+        session.error_message = error
+        return _oauth_callback_html("Gmail OAuth failed", error)
+    if not code:
+        session.status = "error"
+        session.error_message = "Missing authorization code."
+        return _oauth_callback_html("Gmail OAuth failed", session.error_message)
+    try:
+        result = finish_gmail_oauth_session(db, session_id, code=code)
+    except TaskOSError as exc:
+        session.status = "error"
+        session.error_message = exc.message
+        return _oauth_callback_html("Gmail OAuth failed", exc.message)
+    return _oauth_callback_html(
+        "Gmail OAuth connected",
+        (
+            f"{result.account_email or 'The account'} is now connected. "
+            "You can close this window and return to TaskOS."
+        ),
+    )
+
+
 def connect_connector(
     db: Session,
     connector_id: str,
@@ -208,7 +450,7 @@ def connect_connector(
         instance=_serialize_instance(row),
         auth_state="stub_connected",
         account_email=account_email,
-        message="Local placeholder connected. Real OAuth is not configured in this build.",
+        message="Local stub connected. Sync now will use generated placeholder Gmail data.",
     )
 
 
@@ -217,6 +459,8 @@ def disconnect_connector(db: Session, connector_id: str) -> ConnectorConnectionR
     ensure_connector_instances(db)
     row = _get_default_instance(db, connector_id)
     prefix = _get_source_prefix(row.id)
+    if connector_id == GMAIL_CONNECTOR_ID:
+        _delete_gmail_secret_bundle(db)
     _upsert_setting(db, f"{prefix}.auth_state", "disconnected")
     _upsert_setting(db, f"{prefix}.account_email", "")
     row.enabled = False
@@ -236,7 +480,7 @@ def disconnect_connector(db: Session, connector_id: str) -> ConnectorConnectionR
         instance=_serialize_instance(row),
         auth_state="disconnected",
         account_email=None,
-        message="Connector disconnected. Real OAuth tokens were never created in this local stub flow.",
+        message="Connector disconnected and any local OAuth secret was removed.",
     )
 
 
@@ -298,6 +542,11 @@ def sync_connector_instance(db: Session, instance_id: str) -> ConnectorSyncResul
         )
 
     if row.connector_id == GMAIL_CONNECTOR_ID:
+        auth_state = str(
+            get_setting_value_or_default(db, f"{GMAIL_SOURCE_PREFIX}.auth_state", "disconnected")
+        )
+        if auth_state == "oauth_connected":
+            return _sync_gmail_live(db, row)
         return _sync_gmail_stub(db, row)
 
     if row.connector_id == GOOGLE_CALENDAR_CONNECTOR_ID:
@@ -477,6 +726,770 @@ def _sync_gmail_stub(
         outcome="success",
         message=message,
     )
+
+
+def _sync_gmail_live(
+    db: Session,
+    row: ConnectorInstanceModel,
+) -> ConnectorSyncResult:
+    account_email = (
+        str(
+            get_setting_value_or_default(
+                db,
+                f"{GMAIL_SOURCE_PREFIX}.account_email",
+                DEFAULT_SOURCE_EMAILS[GMAIL_CONNECTOR_ID],
+            )
+        ).strip()
+        or DEFAULT_SOURCE_EMAILS[GMAIL_CONNECTOR_ID]
+    )
+    include_labels = get_setting_value_or_default(
+        db, f"{GMAIL_SOURCE_PREFIX}.include_labels", ["INBOX"]
+    )
+    exclude_labels = get_setting_value_or_default(
+        db, f"{GMAIL_SOURCE_PREFIX}.exclude_labels", ["SPAM", "TRASH"]
+    )
+    if not isinstance(include_labels, list):
+        include_labels = ["INBOX"]
+    if not isinstance(exclude_labels, list):
+        exclude_labels = ["SPAM", "TRASH"]
+
+    selected_labels = [str(item).strip() for item in include_labels if str(item).strip()]
+    excluded = {str(item).strip() for item in exclude_labels if str(item).strip()}
+    if not selected_labels:
+        row.last_error = None
+        db.commit()
+        db.refresh(row)
+        write_log(
+            db,
+            severity="info",
+            stage="connector_polling_completed",
+            message="Gmail sync skipped because no labels are selected",
+            related_ids={"connector_instance_id": row.id},
+            details={"connector_id": row.connector_id},
+        )
+        return ConnectorSyncResult(
+            instance=_serialize_instance(row),
+            outcome="noop",
+            message="No Gmail labels are selected for sync.",
+        )
+
+    fetch_thread_context = bool(
+        get_setting_value_or_default(db, f"{GMAIL_SOURCE_PREFIX}.fetch_thread_context", True)
+    )
+    source_auto_drafts = bool(
+        get_setting_value_or_default(db, f"{GMAIL_SOURCE_PREFIX}.auto_generate_drafts", True)
+    )
+    global_auto_drafts = bool(
+        get_setting_value_or_default(db, "automation.auto_generate_drafts", True)
+    )
+    create_drafts = source_auto_drafts and global_auto_drafts
+
+    try:
+        access_token = _get_gmail_access_token(db)
+        items = _fetch_live_gmail_messages(
+            access_token=access_token,
+            selected_labels=selected_labels,
+            excluded_labels=sorted(excluded),
+            fetch_thread_context=fetch_thread_context,
+        )
+    except TaskOSError as exc:
+        row.last_error = exc.message
+        db.commit()
+        db.refresh(row)
+        write_log(
+            db,
+            severity="warning",
+            stage="connector_polling_failed",
+            message="Connector sync failed because Gmail OAuth data could not be read",
+            related_ids={"connector_instance_id": row.id},
+            details={"connector_id": row.connector_id, "error": exc.message},
+        )
+        return ConnectorSyncResult(
+            instance=_serialize_instance(row),
+            outcome="error",
+            message=row.last_error,
+        )
+
+    created_inputs = 0
+    updated_inputs = 0
+    created_drafts = 0
+    updated_drafts = 0
+
+    for item in items:
+        input_id, input_created = _upsert_gmail_input(db, row.id, account_email, item)
+        if input_created:
+            created_inputs += 1
+        else:
+            updated_inputs += 1
+
+        write_log(
+            db,
+            severity="info",
+            stage="gmail_input_upserted",
+            message="Gmail message captured into canonical input",
+            related_ids={"connector_instance_id": row.id, "input_id": input_id},
+            details={
+                "connector_id": row.connector_id,
+                "provider_message_id": item.external_message_id,
+                "thread_id": item.thread_id,
+                "label": item.label,
+                "account_email": account_email,
+                "auth_mode": "oauth_localhost",
+            },
+        )
+
+        if not create_drafts:
+            continue
+
+        _, draft_created = _upsert_gmail_draft(db, input_id, item)
+        if draft_created:
+            created_drafts += 1
+        else:
+            updated_drafts += 1
+        write_log(
+            db,
+            severity="info",
+            stage="gmail_draft_upserted",
+            message="Gmail message imported into Inbox review",
+            related_ids={"connector_instance_id": row.id, "input_id": input_id},
+            details={
+                "connector_id": row.connector_id,
+                "provider_message_id": item.external_message_id,
+                "thread_id": item.thread_id,
+                "label": item.label,
+                "account_email": account_email,
+                "auth_mode": "oauth_localhost",
+            },
+        )
+
+    row.last_error = None
+    db.commit()
+    db.refresh(row)
+    write_log(
+        db,
+        severity="info",
+        stage="connector_polling_completed",
+        message="Gmail sync completed against the live mailbox",
+        related_ids={"connector_instance_id": row.id},
+        details={
+            "connector_id": row.connector_id,
+            "auth_mode": "oauth_localhost",
+            "selected_labels": selected_labels,
+            "created_inputs": created_inputs,
+            "updated_inputs": updated_inputs,
+            "created_drafts": created_drafts,
+            "updated_drafts": updated_drafts,
+        },
+    )
+    return ConnectorSyncResult(
+        instance=_serialize_instance(row),
+        outcome="success",
+        message=(
+            f"Imported {created_inputs} new Gmail messages and updated {updated_inputs}. "
+            f"Created {created_drafts} drafts and updated {updated_drafts}."
+        ),
+    )
+
+
+def _gmail_http_client(*, timeout: float = 20.0) -> httpx.Client:
+    return httpx.Client(timeout=timeout)
+
+
+def _generate_pkce_code_verifier() -> str:
+    return base64.urlsafe_b64encode(secrets.token_bytes(64)).decode("ascii").rstrip("=")
+
+
+def _generate_pkce_code_challenge(code_verifier: str) -> str:
+    digest = hashlib.sha256(code_verifier.encode("ascii")).digest()
+    return base64.urlsafe_b64encode(digest).decode("ascii").rstrip("=")
+
+
+def _require_gmail_oauth_session(session_id: str) -> GmailOAuthSession:
+    session = _GMAIL_OAUTH_SESSIONS.get(session_id)
+    if session is None:
+        raise TaskOSError(
+            "The Gmail OAuth session could not be found. Start a new one.",
+            404,
+            "gmail_oauth_session_missing",
+        )
+    if session.expires_at < datetime.utcnow() and session.status == "pending_user":
+        session.status = "error"
+        session.error_message = "This Gmail OAuth session expired. Start a new one."
+    return session
+
+
+def _exchange_gmail_authorization_code(session: GmailOAuthSession, code: str) -> dict[str, str]:
+    payload = {
+        "client_id": session.client_id,
+        "code": code,
+        "code_verifier": session.code_verifier,
+        "grant_type": "authorization_code",
+        "redirect_uri": session.redirect_uri,
+    }
+    if session.client_secret:
+        payload["client_secret"] = session.client_secret
+
+    with _gmail_http_client() as client:
+        response = _post_json_response(
+            client,
+            GMAIL_OAUTH_TOKEN_URL,
+            data=payload,
+            error_message="Gmail OAuth token exchange failed.",
+            error_code="gmail_oauth_exchange_failed",
+        )
+
+    access_token = str(response.get("access_token") or "").strip()
+    if not access_token:
+        raise TaskOSError(
+            "Gmail OAuth completed without an access token.",
+            502,
+            "gmail_oauth_missing_access_token",
+        )
+
+    expires_in = int(response.get("expires_in") or 3600)
+    return {
+        "access_token": access_token,
+        "refresh_token": str(response.get("refresh_token") or "").strip(),
+        "token_type": str(response.get("token_type") or "Bearer").strip() or "Bearer",
+        "scope": str(response.get("scope") or GMAIL_OAUTH_SCOPE).strip() or GMAIL_OAUTH_SCOPE,
+        "expires_at": (datetime.utcnow() + timedelta(seconds=max(expires_in, 60))).isoformat(),
+        "client_secret": session.client_secret or "",
+    }
+
+
+def _fetch_gmail_profile(access_token: str) -> dict[str, object]:
+    with _gmail_http_client() as client:
+        return _request_json(
+            client,
+            "GET",
+            GMAIL_PROFILE_URL,
+            access_token=access_token,
+            error_message="Could not fetch the Gmail profile for the connected account.",
+            error_code="gmail_profile_fetch_failed",
+        )
+
+
+def _oauth_callback_html(title: str, message: str) -> str:
+    safe_title = html.escape(title)
+    safe_message = html.escape(message)
+    return f"""<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{safe_title}</title>
+    <style>
+      body {{
+        margin: 0;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        background: #f8fafc;
+        color: #0f172a;
+      }}
+      main {{
+        max-width: 560px;
+        margin: 10vh auto 0;
+        padding: 24px;
+      }}
+      .card {{
+        background: #ffffff;
+        border: 1px solid #dbe3ef;
+        border-radius: 12px;
+        padding: 24px;
+        box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+      }}
+      h1 {{
+        margin: 0 0 12px;
+        font-size: 24px;
+      }}
+      p {{
+        margin: 0;
+        line-height: 1.5;
+        color: #334155;
+      }}
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="card">
+        <h1>{safe_title}</h1>
+        <p>{safe_message}</p>
+      </div>
+    </main>
+  </body>
+</html>
+"""
+
+
+def _store_gmail_secret_bundle(db: Session, token_bundle: dict[str, str]) -> SecretReference:
+    existing_ref = _get_gmail_secret_reference(db)
+    store = get_secret_store()
+    if existing_ref is not None:
+        store.delete(existing_ref)
+    serialized = json.dumps(token_bundle, ensure_ascii=True, separators=(",", ":"))
+    return store.put(GMAIL_SECRET_NAMESPACE, GMAIL_INSTANCE_ID, serialized)
+
+
+def _load_gmail_secret_bundle(db: Session) -> dict[str, object] | None:
+    reference = _get_gmail_secret_reference(db)
+    if reference is None:
+        return None
+    raw_value = get_secret_store().get(reference)
+    if raw_value is None:
+        raise TaskOSError(
+            "The stored Gmail OAuth secret could not be found. Reconnect Gmail.",
+            400,
+            "gmail_oauth_secret_missing",
+        )
+    try:
+        payload = json.loads(raw_value)
+    except json.JSONDecodeError as exc:
+        raise TaskOSError(
+            "The stored Gmail OAuth secret is invalid. Reconnect Gmail.",
+            500,
+            "gmail_oauth_secret_invalid",
+        ) from exc
+    if not isinstance(payload, dict):
+        raise TaskOSError(
+            "The stored Gmail OAuth secret is invalid. Reconnect Gmail.",
+            500,
+            "gmail_oauth_secret_invalid",
+        )
+    return payload
+
+
+def _delete_gmail_secret_bundle(db: Session) -> None:
+    reference = _get_gmail_secret_reference(db)
+    if reference is not None:
+        get_secret_store().delete(reference)
+    _upsert_setting(db, f"{GMAIL_SOURCE_PREFIX}.secret_ref", None)
+    _upsert_setting(db, f"{GMAIL_SOURCE_PREFIX}.last_history_id", "")
+
+
+def _get_gmail_access_token(db: Session) -> str:
+    bundle = _load_gmail_secret_bundle(db)
+    if bundle is None:
+        raise TaskOSError(
+            "Gmail OAuth is not connected on this machine yet.",
+            400,
+            "gmail_oauth_secret_missing",
+        )
+
+    access_token = str(bundle.get("access_token") or "").strip()
+    expires_at = _parse_bundle_datetime(bundle.get("expires_at"))
+    if (
+        access_token
+        and expires_at is not None
+        and expires_at > datetime.utcnow() + timedelta(seconds=60)
+    ):
+        return access_token
+    return _refresh_gmail_access_token(db, bundle)
+
+
+def _refresh_gmail_access_token(db: Session, bundle: dict[str, object]) -> str:
+    refresh_token = str(bundle.get("refresh_token") or "").strip()
+    client_id = str(
+        get_setting_value_or_default(db, f"{GMAIL_SOURCE_PREFIX}.oauth_client_id", "")
+    ).strip()
+    if not refresh_token or not client_id:
+        raise TaskOSError(
+            "The Gmail OAuth secret is incomplete. Reconnect Gmail.",
+            400,
+            "gmail_oauth_secret_missing",
+        )
+
+    payload = {
+        "client_id": client_id,
+        "grant_type": "refresh_token",
+        "refresh_token": refresh_token,
+    }
+    client_secret = str(bundle.get("client_secret") or "").strip()
+    if client_secret:
+        payload["client_secret"] = client_secret
+
+    with _gmail_http_client() as client:
+        response = _post_json_response(
+            client,
+            GMAIL_OAUTH_TOKEN_URL,
+            data=payload,
+            error_message="Gmail OAuth token refresh failed.",
+            error_code="gmail_oauth_refresh_failed",
+        )
+
+    access_token = str(response.get("access_token") or "").strip()
+    if not access_token:
+        raise TaskOSError(
+            "Gmail OAuth token refresh completed without an access token.",
+            502,
+            "gmail_oauth_missing_access_token",
+        )
+
+    expires_in = int(response.get("expires_in") or 3600)
+    bundle["access_token"] = access_token
+    bundle["expires_at"] = (
+        datetime.utcnow() + timedelta(seconds=max(expires_in, 60))
+    ).isoformat()
+    if response.get("scope"):
+        bundle["scope"] = str(response["scope"])
+    if response.get("token_type"):
+        bundle["token_type"] = str(response["token_type"])
+    _store_gmail_secret_bundle(
+        db,
+        {key: str(value) if value is not None else "" for key, value in bundle.items()},
+    )
+    return access_token
+
+
+def _fetch_live_gmail_messages(
+    *,
+    access_token: str,
+    selected_labels: list[str],
+    excluded_labels: list[str],
+    fetch_thread_context: bool,
+) -> list[GmailStubMessage]:
+    params: dict[str, object] = {"maxResults": 10}
+    if selected_labels:
+        params["labelIds"] = selected_labels
+
+    excluded_keys = {label.strip().casefold() for label in excluded_labels if label.strip()}
+    items: list[GmailStubMessage] = []
+    with _gmail_http_client(timeout=30.0) as client:
+        listing = _request_json(
+            client,
+            "GET",
+            "https://gmail.googleapis.com/gmail/v1/users/me/messages",
+            access_token=access_token,
+            params=params,
+            error_message="Could not list Gmail messages from the live mailbox.",
+            error_code="gmail_list_failed",
+        )
+        raw_messages = listing.get("messages")
+        if not isinstance(raw_messages, list):
+            return []
+
+        for raw_message in raw_messages:
+            if not isinstance(raw_message, dict):
+                continue
+            message_id = str(raw_message.get("id") or "").strip()
+            if not message_id:
+                continue
+            message = _request_json(
+                client,
+                "GET",
+                f"https://gmail.googleapis.com/gmail/v1/users/me/messages/{message_id}",
+                access_token=access_token,
+                params={"format": "full"},
+                error_message="Could not read a Gmail message from the live mailbox.",
+                error_code="gmail_message_fetch_failed",
+            )
+            label_ids = [
+                str(item).strip()
+                for item in (message.get("labelIds") or [])
+                if str(item).strip()
+            ]
+            if excluded_keys and any(label.casefold() in excluded_keys for label in label_ids):
+                continue
+
+            thread_payload: dict[str, object] | None = None
+            thread_id = str(message.get("threadId") or "").strip()
+            if fetch_thread_context and thread_id:
+                thread_payload = _request_json(
+                    client,
+                    "GET",
+                    f"https://gmail.googleapis.com/gmail/v1/users/me/threads/{thread_id}",
+                    access_token=access_token,
+                    params={"format": "full"},
+                    error_message="Could not fetch Gmail thread context from the live mailbox.",
+                    error_code="gmail_thread_fetch_failed",
+                )
+
+            items.append(
+                _build_live_gmail_message(
+                    message,
+                    selected_labels=selected_labels,
+                    thread_payload=thread_payload,
+                )
+            )
+
+    items.sort(key=lambda item: item.received_at, reverse=True)
+    return items
+
+
+def _build_live_gmail_message(
+    message: dict[str, object],
+    *,
+    selected_labels: list[str],
+    thread_payload: dict[str, object] | None,
+) -> GmailStubMessage:
+    payload = message.get("payload") if isinstance(message.get("payload"), dict) else {}
+    headers = payload.get("headers") if isinstance(payload.get("headers"), list) else []
+    subject = _get_gmail_header(headers, "Subject") or "(no subject)"
+    from_header = _get_gmail_header(headers, "From")
+    sender_name, sender_email = parseaddr(from_header)
+    sender_name = sender_name or sender_email or "Unknown sender"
+    sender_email = sender_email or "unknown@gmail.local"
+    date_header = _get_gmail_header(headers, "Date")
+    received_at = _parse_gmail_header_datetime(date_header)
+    label_ids = [
+        str(item).strip()
+        for item in (message.get("labelIds") or [])
+        if str(item).strip()
+    ]
+    label = next((item for item in selected_labels if item in label_ids), "")
+    if not label:
+        label = next((item for item in label_ids if not item.startswith("CATEGORY_")), "INBOX")
+    thread_id = str(message.get("threadId") or message.get("id") or "").strip()
+    raw_text = _extract_gmail_body_text(payload).strip()
+    snippet = str(message.get("snippet") or "").strip()
+    if not raw_text:
+        raw_text = snippet or subject
+    previous_messages = _build_live_gmail_thread_context(
+        thread_payload,
+        str(message.get("id") or ""),
+    )
+    normalized_text = raw_text
+    if previous_messages:
+        context_lines = [
+            f"{entry['sender']}: {entry['snippet']}"
+            for entry in previous_messages
+            if entry.get("sender") and entry.get("snippet")
+        ]
+        if context_lines:
+            normalized_text = f"{raw_text}\n\nContext:\n" + "\n".join(context_lines)
+
+    deadline_at = (received_at + timedelta(days=2)).replace(
+        hour=17, minute=0, second=0, microsecond=0
+    )
+    priority_score = (
+        78
+        if any(
+            token in label.casefold()
+            for token in ("important", "starred", "vip")
+        )
+        or any(label_id in {"IMPORTANT", "STARRED"} for label_id in label_ids)
+        else 62
+    )
+    external_message_id = str(message.get("id") or "").strip() or f"gmail-live-{uuid4()}"
+    return GmailStubMessage(
+        external_message_id=external_message_id,
+        thread_id=thread_id or external_message_id,
+        label=label,
+        subject=subject,
+        task_title=f"Review Gmail: {subject}",
+        sender_name=sender_name,
+        sender_email=sender_email,
+        received_at=received_at,
+        deadline_at=deadline_at,
+        deep_link=f"https://mail.google.com/mail/u/0/#inbox/{thread_id or external_message_id}",
+        raw_text=raw_text,
+        normalized_text=normalized_text,
+        provider_revision=(
+            f"{message.get('historyId') or ''}:{message.get('internalDate') or ''}:{thread_id}"
+        ),
+        previous_messages=previous_messages,
+        priority_score=priority_score,
+    )
+
+
+def _build_live_gmail_thread_context(
+    thread_payload: dict[str, object] | None,
+    current_message_id: str,
+) -> list[dict[str, str]]:
+    if thread_payload is None:
+        return []
+    raw_messages = thread_payload.get("messages")
+    if not isinstance(raw_messages, list):
+        return []
+
+    context: list[dict[str, str]] = []
+    for item in raw_messages:
+        if not isinstance(item, dict):
+            continue
+        if str(item.get("id") or "").strip() == current_message_id:
+            continue
+        payload = item.get("payload") if isinstance(item.get("payload"), dict) else {}
+        headers = payload.get("headers") if isinstance(payload.get("headers"), list) else []
+        sender_name, sender_email = parseaddr(_get_gmail_header(headers, "From"))
+        sender = sender_name or sender_email or "Unknown sender"
+        snippet = _extract_gmail_body_text(payload).strip() or str(
+            item.get("snippet") or ""
+        ).strip()
+        if not snippet:
+            continue
+        context.append({"sender": sender, "snippet": snippet})
+    return context[-3:]
+
+
+def _extract_gmail_body_text(payload: object) -> str:
+    if not isinstance(payload, dict):
+        return ""
+    mime_type = str(payload.get("mimeType") or "").strip().lower()
+    body = payload.get("body") if isinstance(payload.get("body"), dict) else {}
+    data = str(body.get("data") or "").strip()
+    if mime_type.startswith("text/plain") and data:
+        return _decode_gmail_body_data(data)
+
+    parts = payload.get("parts")
+    if isinstance(parts, list):
+        for part in parts:
+            text = _extract_gmail_body_text(part)
+            if text:
+                return text
+
+    if data:
+        return _decode_gmail_body_data(data)
+    return ""
+
+
+def _decode_gmail_body_data(data: str) -> str:
+    try:
+        padded = data + ("=" * (-len(data) % 4))
+        decoded = base64.urlsafe_b64decode(padded.encode("ascii")).decode("utf-8", errors="ignore")
+    except (ValueError, UnicodeDecodeError):
+        return ""
+    return html.unescape(decoded).strip()
+
+
+def _get_gmail_header(headers: object, header_name: str) -> str:
+    if not isinstance(headers, list):
+        return ""
+    needle = header_name.casefold()
+    for item in headers:
+        if not isinstance(item, dict):
+            continue
+        if str(item.get("name") or "").casefold() != needle:
+            continue
+        return str(item.get("value") or "").strip()
+    return ""
+
+
+def _parse_gmail_header_datetime(value: str) -> datetime:
+    if not value.strip():
+        return datetime.utcnow()
+    try:
+        parsed = parsedate_to_datetime(value)
+    except (TypeError, ValueError, IndexError):
+        return datetime.utcnow()
+    if parsed.tzinfo is not None:
+        parsed = parsed.astimezone().replace(tzinfo=None)
+    return parsed
+
+
+def _parse_bundle_datetime(value: object) -> datetime | None:
+    if not isinstance(value, str) or not value.strip():
+        return None
+    try:
+        parsed = datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    if parsed.tzinfo is not None:
+        parsed = parsed.astimezone().replace(tzinfo=None)
+    return parsed
+
+
+def _get_gmail_secret_reference(db: Session) -> SecretReference | None:
+    raw_value = get_setting_value_or_default(db, f"{GMAIL_SOURCE_PREFIX}.secret_ref", None)
+    if not isinstance(raw_value, dict):
+        return None
+    namespace = str(raw_value.get("namespace") or "").strip()
+    key = str(raw_value.get("key") or "").strip()
+    backend = str(raw_value.get("backend") or "").strip()
+    if not namespace or not key or not backend:
+        return None
+    return SecretReference(backend=backend, namespace=namespace, key=key)
+
+
+def _post_json_response(
+    client: httpx.Client,
+    url: str,
+    *,
+    data: dict[str, object],
+    error_message: str,
+    error_code: str,
+) -> dict[str, object]:
+    try:
+        response = client.post(url, data=data, headers={"Accept": "application/json"})
+        response.raise_for_status()
+    except httpx.HTTPStatusError as exc:
+        raise TaskOSError(
+            _format_http_error_message(error_message, exc),
+            502,
+            error_code,
+        ) from exc
+    except httpx.HTTPError as exc:
+        raise TaskOSError(
+            f"{error_message} {exc}",
+            502,
+            error_code,
+        ) from exc
+    return _decode_json_payload(response, error_message=error_message, error_code=error_code)
+
+
+def _request_json(
+    client: httpx.Client,
+    method: str,
+    url: str,
+    *,
+    access_token: str,
+    params: dict[str, object] | None = None,
+    error_message: str,
+    error_code: str,
+) -> dict[str, object]:
+    try:
+        response = client.request(
+            method,
+            url,
+            params=params,
+            headers={
+                "Accept": "application/json",
+                "Authorization": f"Bearer {access_token}",
+            },
+        )
+        response.raise_for_status()
+    except httpx.HTTPStatusError as exc:
+        raise TaskOSError(
+            _format_http_error_message(error_message, exc),
+            502,
+            error_code,
+        ) from exc
+    except httpx.HTTPError as exc:
+        raise TaskOSError(
+            f"{error_message} {exc}",
+            502,
+            error_code,
+        ) from exc
+    return _decode_json_payload(response, error_message=error_message, error_code=error_code)
+
+
+def _decode_json_payload(
+    response: httpx.Response,
+    *,
+    error_message: str,
+    error_code: str,
+) -> dict[str, object]:
+    try:
+        payload = response.json()
+    except ValueError as exc:
+        raise TaskOSError(
+            f"{error_message} The upstream response was not valid JSON.",
+            502,
+            error_code,
+        ) from exc
+    if not isinstance(payload, dict):
+        raise TaskOSError(
+            f"{error_message} The upstream response shape was invalid.",
+            502,
+            error_code,
+        )
+    return payload
+
+
+def _format_http_error_message(message: str, exc: httpx.HTTPStatusError) -> str:
+    response = exc.response
+    if response.status_code in {400, 401, 403}:
+        detail = "Google rejected the request. Reconnect Gmail and try again."
+    else:
+        detail = f"Upstream returned HTTP {response.status_code}."
+    return f"{message} {detail}"
 
 
 def _sync_google_calendar_stub(
@@ -667,7 +1680,8 @@ def _build_gmail_stub_messages(
             else ""
         )
         raw_text = (
-            f"{sender_name} asked you to send the {label_display} vendor renewal summary by Friday 17:00. "
+            f"{sender_name} asked you to send the {label_display} vendor renewal summary "
+            "by Friday 17:00. "
             "Confirm the budget assumptions and reply with the final note."
         )
         normalized_text = raw_text + context_suffix

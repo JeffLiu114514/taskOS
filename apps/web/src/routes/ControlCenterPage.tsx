@@ -1,6 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, type ConnectorInstance, type HelpTooltipEntry } from "../api/client";
+import {
+  api,
+  type ConnectorInstance,
+  type GmailOAuthSessionStatus,
+  type HelpTooltipEntry,
+} from "../api/client";
 import { useI18n } from "../i18n";
 import { HelpTooltip } from "../components/help/HelpTooltip";
 import { indexTooltipRegistry } from "../help/tooltipRegistry";
@@ -18,7 +23,7 @@ const SOURCE_SETTING_PREFIXES: Record<string, string> = {
 };
 
 type SourceAuthState = {
-  status: "disconnected" | "stub_connected";
+  status: "disconnected" | "stub_connected" | "oauth_connected";
   accountEmail: string | null;
 };
 
@@ -425,6 +430,8 @@ function SourceDetailPanel({
   const rawRetention = Number(settingsMap.get("privacy.raw_snapshot_retention_days") ?? 30);
   const pollingValue = String(instance.polling_interval_min ?? 15);
   const headerTitle = `${manifest.display_name} · ${instance.account_label}`;
+  const isGmail = instance.connector_id === "gmail";
+  const isGoogleCalendar = instance.connector_id === "google_calendar";
 
   return (
     <section className="panel source-detail-panel">
@@ -433,7 +440,7 @@ function SourceDetailPanel({
           <h3>{headerTitle}</h3>
           <span className="muted-text">{t("controlCenter.sourceDetails")}</span>
         </div>
-        <span className={`status-pill ${authState.status === "stub_connected" ? "status-enabled" : "status-disabled"}`}>
+        <span className={`status-pill ${getAuthStatusPillClass(authState.status)}`}>
           {formatAuthState(authState.status, t)}
         </span>
       </div>
@@ -448,7 +455,46 @@ function SourceDetailPanel({
         </div>
       </div>
       <div className="button-row detail-toolbar">
-        {instance.connector_id === "manual" ? null : authState.status === "stub_connected" ? (
+        {instance.connector_id === "manual" ? null : isGmail ? (
+          authState.status === "disconnected" ? (
+            <button
+              type="button"
+              className="text-button"
+              disabled={authPending}
+              onClick={() => onAuthAction("connect")}
+            >
+              {t("controlCenter.connectLocalStub")}
+            </button>
+          ) : authState.status === "stub_connected" ? (
+            <>
+              <button
+                type="button"
+                className="text-button"
+                disabled={authPending}
+                onClick={() => onAuthAction("reauth")}
+              >
+                {t("controlCenter.reauthenticate")}
+              </button>
+              <button
+                type="button"
+                className="text-button"
+                disabled={authPending}
+                onClick={() => onAuthAction("disconnect")}
+              >
+                {t("controlCenter.disconnectSource")}
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              className="text-button"
+              disabled={authPending}
+              onClick={() => onAuthAction("disconnect")}
+            >
+              {t("controlCenter.disconnectSource")}
+            </button>
+          )
+        ) : authState.status === "stub_connected" ? (
           <>
             <button
               type="button"
@@ -474,18 +520,27 @@ function SourceDetailPanel({
             disabled={authPending}
             onClick={() => onAuthAction("connect")}
           >
-            {instance.connector_id === "gmail" ? t("controlCenter.connectGmail") : t("controlCenter.connectGoogleCalendar")}
+            {t("controlCenter.connectGoogleCalendar")}
           </button>
         )}
       </div>
       <p className="muted-text detail-note">
         {instance.connector_id === "manual"
           ? t("controlCenter.manualSourceNote")
+          : authState.status === "oauth_connected"
+            ? t("controlCenter.liveOauthConnectedNote")
           : authState.status === "stub_connected"
             ? t("controlCenter.localStubConnectedNote")
             : t("controlCenter.localStubDisconnectedNote")}
       </p>
       {instance.last_error ? <p className="error-text">{instance.last_error}</p> : null}
+      {isGmail && sourcePrefix ? (
+        <GmailOAuthPanel
+          sourcePrefix={sourcePrefix}
+          settingsMap={settingsMap}
+          authState={authState}
+        />
+      ) : null}
       <SourceTextSettingRow
         label={t("controlCenter.pollingInterval")}
         settingKey={`${instance.id}.polling_interval_min`}
@@ -493,7 +548,7 @@ function SourceDetailPanel({
         inputType="number"
         onSave={(value) => onSavePolling(Number(value))}
       />
-      {instance.connector_id === "gmail" && sourcePrefix ? (
+      {isGmail && sourcePrefix ? (
         <>
           <SourceTextSettingRow
             label={t("controlCenter.includeLabels")}
@@ -533,7 +588,7 @@ function SourceDetailPanel({
           />
         </>
       ) : null}
-      {instance.connector_id === "google_calendar" && sourcePrefix ? (
+      {isGoogleCalendar && sourcePrefix ? (
         <>
           <SourceTextSettingRow
             label={t("controlCenter.readCalendars")}
@@ -566,6 +621,169 @@ function SourceDetailPanel({
         </>
       ) : null}
     </section>
+  );
+}
+
+function GmailOAuthPanel({
+  sourcePrefix,
+  settingsMap,
+  authState,
+}: {
+  sourcePrefix: string;
+  settingsMap: Map<string, unknown>;
+  authState: SourceAuthState;
+}) {
+  const { t } = useI18n();
+  const queryClient = useQueryClient();
+  const [clientId, setClientId] = useState(
+    String(settingsMap.get(`${sourcePrefix}.oauth_client_id`) ?? ""),
+  );
+  const [clientSecret, setClientSecret] = useState("");
+  const [loginHint, setLoginHint] = useState(authState.accountEmail ?? "");
+  const [sessionSnapshot, setSessionSnapshot] = useState<GmailOAuthSessionStatus | null>(null);
+
+  useEffect(() => {
+    setClientId(String(settingsMap.get(`${sourcePrefix}.oauth_client_id`) ?? ""));
+  }, [settingsMap, sourcePrefix]);
+
+  useEffect(() => {
+    setLoginHint((current) => current || authState.accountEmail || "");
+  }, [authState.accountEmail]);
+
+  const startMutation = useMutation({
+    mutationFn: () =>
+      api.startGmailOAuth({
+        client_id: clientId.trim(),
+        client_secret: clientSecret.trim() || undefined,
+        login_hint: loginHint.trim() || undefined,
+      }),
+    onSuccess: async (payload) => {
+      setClientSecret("");
+      setSessionSnapshot({
+        auth_session_id: payload.auth_session_id,
+        status: "pending_user",
+        authorize_url: payload.authorize_url,
+        redirect_uri: payload.redirect_uri,
+        expires_at: payload.expires_at,
+        account_email: null,
+        error_message: null,
+      });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["settings"] }),
+        queryClient.invalidateQueries({ queryKey: ["logs"] }),
+      ]);
+    },
+  });
+
+  const sessionStatusQuery = useQuery({
+    queryKey: ["connectors", "gmail", "oauth-session", sessionSnapshot?.auth_session_id],
+    queryFn: () => api.getGmailOAuthSession(sessionSnapshot!.auth_session_id),
+    enabled: Boolean(sessionSnapshot?.auth_session_id),
+    refetchInterval: (query) =>
+      query.state.data?.status === "pending_user" || !query.state.data ? 2000 : false,
+  });
+
+  useEffect(() => {
+    if (sessionStatusQuery.data?.status !== "connected") return;
+    void Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["settings"] }),
+      queryClient.invalidateQueries({ queryKey: ["connectors", "instances"] }),
+      queryClient.invalidateQueries({ queryKey: ["connectors", "status"] }),
+      queryClient.invalidateQueries({ queryKey: ["logs"] }),
+    ]);
+  }, [queryClient, sessionStatusQuery.data?.status]);
+
+  const session = sessionStatusQuery.data ?? sessionSnapshot;
+  const sessionError =
+    startMutation.error instanceof Error ? startMutation.error.message : null;
+
+  return (
+    <div className="settings-action-card gmail-oauth-card">
+      <div className="source-header">
+        <div className="compact-stack">
+          <strong>{t("controlCenter.gmailLiveOAuth")}</strong>
+          <span className="muted-text">
+            {authState.status === "oauth_connected"
+              ? t("controlCenter.oauthConnectedHelp")
+              : t("controlCenter.oauthSetupHelp")}
+          </span>
+        </div>
+        <span className={`status-pill ${getOauthSessionPillClass(session?.status)}`}>
+          {formatOauthSessionStatus(session?.status, t)}
+        </span>
+      </div>
+      <div className="gmail-oauth-grid">
+        <label className="field">
+          <span>{t("controlCenter.oauthClientId")}</span>
+          <input
+            aria-label={t("controlCenter.oauthClientId")}
+            value={clientId}
+            onChange={(event) => setClientId(event.target.value)}
+          />
+        </label>
+        <label className="field">
+          <span>{t("controlCenter.oauthClientSecret")}</span>
+          <input
+            aria-label={t("controlCenter.oauthClientSecret")}
+            type="password"
+            value={clientSecret}
+            onChange={(event) => setClientSecret(event.target.value)}
+          />
+        </label>
+        <label className="field gmail-oauth-login-hint">
+          <span>{t("controlCenter.oauthLoginHint")}</span>
+          <input
+            aria-label={t("controlCenter.oauthLoginHint")}
+            value={loginHint}
+            onChange={(event) => setLoginHint(event.target.value)}
+          />
+        </label>
+      </div>
+      {sessionError ? <p className="error-text">{sessionError}</p> : null}
+      {session?.error_message ? <p className="error-text">{session.error_message}</p> : null}
+      <div className="button-row">
+        <button
+          type="button"
+          className="primary-button"
+          disabled={startMutation.isPending || !clientId.trim()}
+          onClick={() => startMutation.mutate()}
+        >
+          {t("controlCenter.startOauth")}
+        </button>
+        {session ? (
+          <a
+            className="text-button gmail-oauth-link"
+            href={session.authorize_url}
+            rel="noreferrer"
+            target="_blank"
+          >
+            {t("controlCenter.openGoogleSignIn")}
+          </a>
+        ) : null}
+        {session ? (
+          <button
+            type="button"
+            className="text-button"
+            disabled={sessionStatusQuery.isFetching}
+            onClick={() => sessionStatusQuery.refetch()}
+          >
+            {t("controlCenter.checkOauthStatus")}
+          </button>
+        ) : null}
+      </div>
+      {session ? (
+        <div className="gmail-oauth-meta">
+          <div>
+            <span className="muted-text">{t("controlCenter.oauthRedirectUri")}</span>
+            <strong>{session.redirect_uri}</strong>
+          </div>
+          <div>
+            <span className="muted-text">{t("controlCenter.oauthExpiresAt")}</span>
+            <strong>{new Date(session.expires_at).toLocaleString()}</strong>
+          </div>
+        </div>
+      ) : null}
+    </div>
   );
 }
 
@@ -689,7 +907,12 @@ function getSourceAuthState(instanceId: string, settingsMap: Map<string, unknown
   const status = String(settingsMap.get(`${prefix}.auth_state`) ?? "disconnected");
   const accountEmail = String(settingsMap.get(`${prefix}.account_email`) ?? "").trim();
   return {
-    status: status === "stub_connected" ? "stub_connected" : "disconnected",
+    status:
+      status === "oauth_connected"
+        ? "oauth_connected"
+        : status === "stub_connected"
+          ? "stub_connected"
+          : "disconnected",
     accountEmail: accountEmail || null,
   };
 }
@@ -715,11 +938,32 @@ function formatStatus(
 }
 
 function formatAuthState(
-  status: "disconnected" | "stub_connected",
+  status: "disconnected" | "stub_connected" | "oauth_connected",
   t: (key: string) => string,
 ) {
+  if (status === "oauth_connected") return t("controlCenter.authOauthConnected");
   if (status === "stub_connected") return t("controlCenter.authStubConnected");
   return t("controlCenter.authDisconnected");
+}
+
+function getAuthStatusPillClass(status: SourceAuthState["status"]) {
+  if (status === "oauth_connected" || status === "stub_connected") return "status-enabled";
+  return "status-disabled";
+}
+
+function formatOauthSessionStatus(
+  status: GmailOAuthSessionStatus["status"] | undefined,
+  t: (key: string) => string,
+) {
+  if (status === "connected") return t("controlCenter.oauthStatusConnected");
+  if (status === "error") return t("controlCenter.oauthStatusError");
+  return t("controlCenter.oauthStatusPending");
+}
+
+function getOauthSessionPillClass(status: GmailOAuthSessionStatus["status"] | undefined) {
+  if (status === "connected") return "status-enabled";
+  if (status === "error") return "status-error";
+  return "status-disabled";
 }
 
 function formatStageLabel(stage: string, t: (key: string) => string) {

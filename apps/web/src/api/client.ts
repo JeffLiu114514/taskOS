@@ -111,9 +111,32 @@ export type ConnectorSyncResult = {
 
 export type ConnectorConnectionResult = {
   instance: ConnectorInstance;
-  auth_state: "disconnected" | "stub_connected";
+  auth_state: "disconnected" | "stub_connected" | "oauth_connected";
   account_email: string | null;
   message: string;
+};
+
+export type GmailOAuthStartRequest = {
+  client_id: string;
+  client_secret?: string | null;
+  login_hint?: string | null;
+};
+
+export type GmailOAuthStartResponse = {
+  auth_session_id: string;
+  authorize_url: string;
+  redirect_uri: string;
+  expires_at: string;
+};
+
+export type GmailOAuthSessionStatus = {
+  auth_session_id: string;
+  status: "pending_user" | "connected" | "error";
+  authorize_url: string;
+  redirect_uri: string;
+  expires_at: string;
+  account_email: string | null;
+  error_message: string | null;
 };
 
 export type ModelStageStatus = {
@@ -318,6 +341,15 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ account_email }),
     }),
+  startGmailOAuth: (payload: GmailOAuthStartRequest) =>
+    request<GmailOAuthStartResponse>("/connectors/gmail/oauth/start", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  getGmailOAuthSession: (sessionId: string) =>
+    request<GmailOAuthSessionStatus>(
+      `/connectors/gmail/oauth/sessions/${encodeURIComponent(sessionId)}`,
+    ),
   disconnectGmail: () =>
     request<ConnectorConnectionResult>("/connectors/gmail/disconnect", {
       method: "POST",

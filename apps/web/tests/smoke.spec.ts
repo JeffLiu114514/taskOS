@@ -132,7 +132,7 @@ test("control center source detail panel manages placeholder gmail connection", 
     await gmailCard.getByRole("button", { name: "管理" }).click();
     const detail = page.locator(".source-detail-panel");
     await expect(detail).toContainText("未连接");
-    await detail.getByRole("button", { name: "连接 Gmail" }).click();
+    await detail.getByRole("button", { name: "使用本地占位" }).click();
     await expect(detail).toContainText("已连接（本地占位）");
     await expect(detail).toContainText("local-placeholder@gmail.local");
 
@@ -149,6 +149,42 @@ test("control center source detail panel manages placeholder gmail connection", 
     await request.post(`${API_BASE}/connectors/gmail/disconnect`);
     await request.patch(`${API_BASE}/settings/sources.gmail.personal.include_labels`, {
       data: { value_json: ["INBOX"] },
+    });
+  }
+});
+
+test("control center gmail oauth panel starts localhost auth session", async ({ page, request }) => {
+  await request.post(`${API_BASE}/connectors/gmail/disconnect`);
+  await request.patch(`${API_BASE}/settings/sources.gmail.personal.oauth_client_id`, {
+    data: { value_json: "" },
+  });
+
+  try {
+    await page.goto("/control-center");
+    const gmailCard = page.locator(".source-card").filter({ hasText: "Gmail" }).first();
+    await gmailCard.getByRole("button", { name: "管理" }).click();
+
+    const detail = page.locator(".source-detail-panel");
+    await expect(detail).toContainText("真实 Gmail OAuth");
+
+    const oauthPanel = detail.locator(".gmail-oauth-card");
+    await oauthPanel.getByRole("textbox", { name: "OAuth Client ID" }).fill("gmail-client-id");
+    await oauthPanel.getByRole("button", { name: "开始 OAuth" }).click();
+
+    await expect(oauthPanel).toContainText("等待浏览器登录");
+    await expect(oauthPanel.getByRole("link", { name: "打开 Google 登录" })).toHaveAttribute(
+      "href",
+      /accounts\.google\.com/,
+    );
+
+    const oauthClientIdResponse = await request.get(
+      `${API_BASE}/settings/sources.gmail.personal.oauth_client_id`,
+    );
+    expect((await oauthClientIdResponse.json()).value_json).toBe("gmail-client-id");
+  } finally {
+    await request.post(`${API_BASE}/connectors/gmail/disconnect`);
+    await request.patch(`${API_BASE}/settings/sources.gmail.personal.oauth_client_id`, {
+      data: { value_json: "" },
     });
   }
 });

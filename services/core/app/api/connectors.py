@@ -1,12 +1,17 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
+from fastapi.responses import HTMLResponse
 from sqlalchemy.orm import Session
 
 from app.connectors.service import (
     connect_connector,
     disconnect_connector,
+    finish_gmail_oauth_session,
+    get_gmail_oauth_session_status,
+    handle_gmail_oauth_callback,
     list_connector_instances,
     list_connector_manifests,
     list_connector_status,
+    start_gmail_oauth_session,
     sync_connector_instance,
     update_connector_instance,
 )
@@ -19,6 +24,10 @@ from app.domain.schemas import (
     ConnectorManifest,
     ConnectorStatus,
     ConnectorSyncResult,
+    GmailOAuthFinishRequest,
+    GmailOAuthSessionStatus,
+    GmailOAuthStartRequest,
+    GmailOAuthStartResponse,
 )
 
 router = APIRouter(prefix="/connectors", tags=["connectors"])
@@ -59,6 +68,42 @@ def connect_gmail(
     db: Session = Depends(get_db),
 ) -> ConnectorConnectionResult:
     return connect_connector(db, "gmail", body)
+
+
+@router.post("/gmail/oauth/start", response_model=GmailOAuthStartResponse)
+def start_gmail_oauth(
+    body: GmailOAuthStartRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+) -> GmailOAuthStartResponse:
+    return start_gmail_oauth_session(db, body, base_url=str(request.base_url))
+
+
+@router.get("/gmail/oauth/sessions/{session_id}", response_model=GmailOAuthSessionStatus)
+def gmail_oauth_status(session_id: str) -> GmailOAuthSessionStatus:
+    return get_gmail_oauth_session_status(session_id)
+
+
+@router.post(
+    "/gmail/oauth/sessions/{session_id}/finish",
+    response_model=ConnectorConnectionResult,
+)
+def finish_gmail_oauth(
+    session_id: str,
+    body: GmailOAuthFinishRequest,
+    db: Session = Depends(get_db),
+) -> ConnectorConnectionResult:
+    return finish_gmail_oauth_session(db, session_id, code=body.code)
+
+
+@router.get("/gmail/oauth/callback", response_class=HTMLResponse)
+def gmail_oauth_callback(
+    state: str | None = None,
+    code: str | None = None,
+    error: str | None = None,
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    return HTMLResponse(handle_gmail_oauth_callback(db, code=code, state=state, error=error))
 
 
 @router.post("/gmail/disconnect", response_model=ConnectorConnectionResult)

@@ -342,12 +342,12 @@
       "steps": [
         "打开 Control Center 的 Sources tab。",
         "选中 Gmail 来源并进入详情面板。",
-        "使用 Connect / Re-authenticate / Disconnect 管理连接状态。",
+        "真实 Gmail 用 Live Gmail OAuth 发起 localhost 登录，本地演练则继续用 Use Local Stub / Re-authenticate / Disconnect。",
         "按需调整 include labels、exclude labels 和 thread context。",
         "最后再决定是否启用来源和立即同步。"
       ],
       "caveats": [
-        "当前仓库仍使用本地 placeholder connection 和 stub sync；真实 OAuth 仍需后续接入。"
+        "真实 Gmail OAuth 会把 token bundle 放在系统钥匙串；本地 stub flow 仍保留给可重复测试和离线演练。"
       ],
       "related_entries": [
         "manual.logs.debug_connector",

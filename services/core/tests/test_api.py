@@ -1,10 +1,14 @@
 from __future__ import annotations
 
+import base64
+import json
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
 from threading import Barrier
+from urllib.parse import parse_qsl
 
+import httpx
 from fastapi.testclient import TestClient
 
 from app.ai.schemas import OllamaHealthStatus
@@ -25,10 +29,12 @@ from app.db.models import (
 )
 from app.db.session import SessionLocal, init_db
 from app.main import app
+from app.security.secret_store import SecretReference, get_secret_store, reset_secret_store
 
 
 def reset_db() -> None:
     init_db()
+    reset_secret_store()
     with SessionLocal() as db:
         for model in (
             ScheduleBlockModel,
@@ -45,6 +51,146 @@ def reset_db() -> None:
         ):
             db.query(model).delete()
         db.commit()
+
+
+def encode_gmail_body(text: str) -> str:
+    return base64.urlsafe_b64encode(text.encode("utf-8")).decode("ascii").rstrip("=")
+
+
+def install_gmail_mock_transport(monkeypatch) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        auth_header = request.headers.get("Authorization")
+
+        if request.method == "POST" and request.url.host == "oauth2.googleapis.com":
+            form = dict(parse_qsl(request.content.decode()))
+            grant_type = form.get("grant_type")
+            if grant_type == "authorization_code":
+                assert form.get("code") == "auth-code-1"
+                assert form.get("client_id") == "gmail-client-id"
+                return httpx.Response(
+                    200,
+                    json={
+                        "access_token": "ya29.access-token",
+                        "refresh_token": "1//refresh-token",
+                        "expires_in": 3600,
+                        "scope": "https://www.googleapis.com/auth/gmail.readonly",
+                        "token_type": "Bearer",
+                    },
+                    request=request,
+                )
+            if grant_type == "refresh_token":
+                return httpx.Response(
+                    200,
+                    json={
+                        "access_token": "ya29.refreshed-access-token",
+                        "expires_in": 3600,
+                        "scope": "https://www.googleapis.com/auth/gmail.readonly",
+                        "token_type": "Bearer",
+                    },
+                    request=request,
+                )
+
+        if request.method == "GET" and path == "/gmail/v1/users/me/profile":
+            assert auth_header in {
+                "Bearer ya29.access-token",
+                "Bearer ya29.refreshed-access-token",
+            }
+            return httpx.Response(
+                200,
+                json={"emailAddress": "owner@example.com", "historyId": "9001"},
+                request=request,
+            )
+
+        if request.method == "GET" and path == "/gmail/v1/users/me/messages":
+            return httpx.Response(
+                200,
+                json={"messages": [{"id": "msg-1", "threadId": "thread-1"}]},
+                request=request,
+            )
+
+        if request.method == "GET" and path == "/gmail/v1/users/me/messages/msg-1":
+            return httpx.Response(
+                200,
+                json={
+                    "id": "msg-1",
+                    "threadId": "thread-1",
+                    "historyId": "9002",
+                    "internalDate": "1783453200000",
+                    "labelIds": ["INBOX", "IMPORTANT"],
+                    "snippet": "Please send the Q3 recap by Friday.",
+                    "payload": {
+                        "mimeType": "multipart/alternative",
+                        "headers": [
+                            {"name": "Subject", "value": "Q3 recap"},
+                            {"name": "From", "value": "Alex Example <alex@example.com>"},
+                            {"name": "Date", "value": "Tue, 07 Jul 2026 10:00:00 -0700"},
+                        ],
+                        "parts": [
+                            {
+                                "mimeType": "text/plain",
+                                "body": {
+                                    "data": encode_gmail_body(
+                                        "Please send the Q3 recap by Friday."
+                                    )
+                                },
+                            }
+                        ],
+                    },
+                },
+                request=request,
+            )
+
+        if request.method == "GET" and path == "/gmail/v1/users/me/threads/thread-1":
+            return httpx.Response(
+                200,
+                json={
+                    "messages": [
+                        {
+                            "id": "msg-0",
+                            "snippet": "Initial request for the Q3 recap.",
+                            "payload": {
+                                "headers": [
+                                    {
+                                        "name": "From",
+                                        "value": "Alex Example <alex@example.com>",
+                                    }
+                                ],
+                                "parts": [
+                                    {
+                                        "mimeType": "text/plain",
+                                        "body": {
+                                            "data": encode_gmail_body(
+                                                "Initial request for the Q3 recap."
+                                            )
+                                        },
+                                    }
+                                ],
+                            },
+                        },
+                        {
+                            "id": "msg-1",
+                            "snippet": "Please send the Q3 recap by Friday.",
+                            "payload": {
+                                "headers": [
+                                    {
+                                        "name": "From",
+                                        "value": "Alex Example <alex@example.com>",
+                                    }
+                                ]
+                            },
+                        },
+                    ]
+                },
+                request=request,
+            )
+
+        raise AssertionError(f"Unexpected Gmail mock request: {request.method} {request.url}")
+
+    monkeypatch.setattr(
+        "app.connectors.service._gmail_http_client",
+        lambda timeout=20.0: httpx.Client(transport=httpx.MockTransport(handler), timeout=timeout),
+    )
 
 
 def test_health_and_version() -> None:
@@ -760,6 +906,123 @@ def test_connector_stub_connect_and_disconnect_updates_source_state() -> None:
     auth_state = client.get("/settings/sources.gmail.personal.auth_state")
     assert auth_state.status_code == 200
     assert auth_state.json()["value_json"] == "disconnected"
+
+
+def test_gmail_oauth_start_exposes_session_status_and_callback() -> None:
+    reset_db()
+    client = TestClient(app)
+
+    response = client.post(
+        "/connectors/gmail/oauth/start",
+        json={
+            "client_id": "gmail-client-id",
+            "login_hint": "owner@example.com",
+        },
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["redirect_uri"] == "http://testserver/connectors/gmail/oauth/callback"
+    assert "accounts.google.com" in payload["authorize_url"]
+
+    status = client.get(f"/connectors/gmail/oauth/sessions/{payload['auth_session_id']}")
+    assert status.status_code == 200
+    assert status.json()["status"] == "pending_user"
+    assert status.json()["authorize_url"] == payload["authorize_url"]
+
+    oauth_client_id = client.get("/settings/sources.gmail.personal.oauth_client_id")
+    assert oauth_client_id.status_code == 200
+    assert oauth_client_id.json()["value_json"] == "gmail-client-id"
+
+
+def test_gmail_oauth_finish_stores_secret_and_live_sync_imports_review_draft(monkeypatch) -> None:
+    reset_db()
+    install_gmail_mock_transport(monkeypatch)
+    client = TestClient(app)
+
+    start = client.post(
+        "/connectors/gmail/oauth/start",
+        json={
+            "client_id": "gmail-client-id",
+            "client_secret": "gmail-client-secret",
+            "login_hint": "owner@example.com",
+        },
+    )
+    assert start.status_code == 200
+    session_id = start.json()["auth_session_id"]
+
+    finish = client.post(
+        f"/connectors/gmail/oauth/sessions/{session_id}/finish",
+        json={"code": "auth-code-1"},
+    )
+    assert finish.status_code == 200
+    assert finish.json()["auth_state"] == "oauth_connected"
+    assert finish.json()["account_email"] == "owner@example.com"
+
+    session_status = client.get(f"/connectors/gmail/oauth/sessions/{session_id}")
+    assert session_status.status_code == 200
+    assert session_status.json()["status"] == "connected"
+    assert session_status.json()["account_email"] == "owner@example.com"
+
+    secret_ref_response = client.get("/settings/sources.gmail.personal.secret_ref")
+    assert secret_ref_response.status_code == 200
+    secret_ref = secret_ref_response.json()["value_json"]
+    assert secret_ref["backend"] == "memory"
+    assert "access_token" not in json.dumps(secret_ref)
+
+    logs_snapshot = json.dumps(client.get("/logs").json())
+    assert "ya29.access-token" not in logs_snapshot
+    assert "1//refresh-token" not in logs_snapshot
+
+    sync = client.post("/connectors/instances/gmail:personal/sync-now")
+    assert sync.status_code == 200
+    assert sync.json()["outcome"] == "success"
+    assert "Imported 1 new Gmail messages" in sync.json()["message"]
+
+    inputs = [
+        item for item in client.get("/inputs").json() if item["source"]["connector_id"] == "gmail"
+    ]
+    assert len(inputs) == 1
+    assert inputs[0]["source"]["provider_event_id"] == "msg-1"
+    assert inputs[0]["thread"]["thread_title"] == "Q3 recap"
+    assert len(inputs[0]["thread"]["previous_messages"]) == 1
+
+    drafts = client.get("/drafts?status=pending_review").json()
+    assert len(drafts) == 1
+    assert drafts[0]["title"]["value"] == "Review Gmail: Q3 recap"
+
+
+def test_gmail_oauth_disconnect_removes_stored_secret(monkeypatch) -> None:
+    reset_db()
+    install_gmail_mock_transport(monkeypatch)
+    client = TestClient(app)
+
+    start = client.post(
+        "/connectors/gmail/oauth/start",
+        json={"client_id": "gmail-client-id"},
+    )
+    session_id = start.json()["auth_session_id"]
+    finish = client.post(
+        f"/connectors/gmail/oauth/sessions/{session_id}/finish",
+        json={"code": "auth-code-1"},
+    )
+    assert finish.status_code == 200
+
+    secret_ref_payload = client.get(
+        "/settings/sources.gmail.personal.secret_ref"
+    ).json()["value_json"]
+    store = get_secret_store()
+    raw_secret = store.get(SecretReference(**secret_ref_payload))
+    assert raw_secret is not None
+
+    disconnect = client.post("/connectors/gmail/disconnect")
+    assert disconnect.status_code == 200
+    assert disconnect.json()["auth_state"] == "disconnected"
+
+    secret_ref_after = client.get(
+        "/settings/sources.gmail.personal.secret_ref"
+    ).json()["value_json"]
+    assert secret_ref_after is None
+    assert store.get(SecretReference(**secret_ref_payload)) is None
 
 
 def test_connector_bootstrap_is_stable_under_parallel_sessions() -> None:

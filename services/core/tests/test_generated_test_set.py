@@ -23,7 +23,7 @@ from app.db.models import (
 )
 from app.db.session import SessionLocal, init_db
 from app.main import app
-
+from app.security.secret_store import reset_secret_store
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 TEST_SET_PATH = REPO_ROOT / ".local" / "generated-test-sets" / "taskos-mvp-minimal.json"
@@ -32,6 +32,7 @@ GENERATOR_PATH = REPO_ROOT / "scripts" / "generate_taskos_test_set.py"
 
 def reset_db() -> None:
     init_db()
+    reset_secret_store()
     with SessionLocal() as db:
         for model in (
             ScheduleBlockModel,
@@ -380,7 +381,9 @@ def run_data_sync_case(client: TestClient, case: dict) -> None:
             raise AssertionError(f"Unsupported data sync action: {action['type']}")
 
     setting_row = next(
-        item for item in client.get("/settings").json() if item["key"] == case["expected"]["setting_key"]
+        item
+        for item in client.get("/settings").json()
+        if item["key"] == case["expected"]["setting_key"]
     )
     assert setting_row["value_json"] == case["expected"]["setting_value"]
     blocks = client.get("/schedule-blocks").json()

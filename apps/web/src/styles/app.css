@@ -750,6 +750,39 @@ pre {
   gap: 12px;
 }
 
+.gmail-oauth-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.gmail-oauth-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.gmail-oauth-login-hint {
+  grid-column: span 2;
+}
+
+.gmail-oauth-meta {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.gmail-oauth-meta > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.gmail-oauth-link {
+  text-decoration: none;
+}
+
 .detail-header-copy h3 {
   margin: 0;
 }
@@ -836,6 +869,15 @@ pre {
 }
 
 @media (max-width: 1200px) {
+  .gmail-oauth-grid,
+  .gmail-oauth-meta {
+    grid-template-columns: 1fr;
+  }
+
+  .gmail-oauth-login-hint {
+    grid-column: auto;
+  }
+
   .manual-drawer-layout {
     grid-template-columns: 1fr;
   }

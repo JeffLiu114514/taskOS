@@ -323,6 +323,33 @@ class ConnectorSyncResult(BaseModel):
 
 class ConnectorConnectionResult(BaseModel):
     instance: ConnectorInstance
-    auth_state: Literal["disconnected", "stub_connected"]
+    auth_state: Literal["disconnected", "stub_connected", "oauth_connected"]
     account_email: str | None = None
     message: str
+
+
+class GmailOAuthStartRequest(BaseModel):
+    client_id: str
+    client_secret: str | None = None
+    login_hint: str | None = None
+
+
+class GmailOAuthStartResponse(BaseModel):
+    auth_session_id: str
+    authorize_url: str
+    redirect_uri: str
+    expires_at: datetime
+
+
+class GmailOAuthFinishRequest(BaseModel):
+    code: str
+
+
+class GmailOAuthSessionStatus(BaseModel):
+    auth_session_id: str
+    status: Literal["pending_user", "connected", "error"]
+    authorize_url: str
+    redirect_uri: str
+    expires_at: datetime
+    account_email: str | None = None
+    error_message: str | None = None
