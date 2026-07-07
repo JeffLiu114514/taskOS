@@ -248,7 +248,18 @@ class ConnectorInstanceUpdateRequest(BaseModel):
     polling_interval_min: int | None = None
 
 
+class ConnectorConnectionRequest(BaseModel):
+    account_email: str | None = None
+
+
 class ConnectorSyncResult(BaseModel):
     instance: ConnectorInstance
     outcome: Literal["noop", "success", "error"]
+    message: str
+
+
+class ConnectorConnectionResult(BaseModel):
+    instance: ConnectorInstance
+    auth_state: Literal["disconnected", "stub_connected"]
+    account_email: str | None = None
     message: str

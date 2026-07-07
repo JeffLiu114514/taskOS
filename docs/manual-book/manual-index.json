@@ -332,14 +332,22 @@
         "怎么连接 Gmail",
         "how to connect Gmail"
       ],
-      "settings_paths": [],
+      "settings_paths": [
+        "sources.gmail.personal.include_labels",
+        "sources.gmail.personal.exclude_labels",
+        "sources.gmail.personal.fetch_thread_context",
+        "sources.gmail.personal.auto_generate_drafts",
+        "privacy.raw_snapshot_retention_days"
+      ],
       "steps": [
         "打开 Control Center 的 Sources tab。",
-        "找到 Gmail 实例并启用。",
-        "使用 Sync now 验证当前状态与错误信息。"
+        "选中 Gmail 来源并进入详情面板。",
+        "使用 Connect / Re-authenticate / Disconnect 管理连接状态。",
+        "按需调整 include labels、exclude labels 和 thread context。",
+        "最后再决定是否启用来源和立即同步。"
       ],
       "caveats": [
-        "当前仓库只提供 connector 框架与 placeholder sync 状态。"
+        "当前仓库只提供本地 placeholder connection；真实 OAuth 仍需后续接入。"
       ],
       "related_entries": [
         "manual.logs.debug_connector",
@@ -365,16 +373,19 @@
         "how to connect Google Calendar"
       ],
       "settings_paths": [
+        "sources.google_calendar.primary.read_calendars",
+        "sources.google_calendar.primary.default_write_calendar",
         "calendar.auto_import_calendar_items",
         "automation.ask_before_calendar_publish"
       ],
       "steps": [
         "打开 Control Center 的 Sources tab。",
-        "找到 Google Calendar 实例并启用。",
-        "确认发布相关设置保持保守默认值。"
+        "选中 Google Calendar 来源并进入详情面板。",
+        "管理连接状态，并确认 read calendars 与 default write calendar。",
+        "保持 auto import 和 publish 相关设置在保守默认值。"
       ],
       "caveats": [
-        "当前仓库只提供 connector 框架与 placeholder sync 状态。"
+        "当前仓库只提供本地 placeholder connection；真实 Calendar OAuth 和 import/publish 仍需后续接入。"
       ],
       "related_entries": [
         "manual.calendar.publish_to_google_calendar",

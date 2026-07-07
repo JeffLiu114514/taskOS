@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api } from "../api/client";
+import { api, type ConnectorInstance, type HelpTooltipEntry } from "../api/client";
 import { useI18n } from "../i18n";
 import { HelpTooltip } from "../components/help/HelpTooltip";
 import { indexTooltipRegistry } from "../help/tooltipRegistry";
@@ -12,9 +12,20 @@ const MANUAL_STAGE_FIELDS = [
   { stage: "schedule_explanation", key: "models.manual_schedule_explanation_model" },
 ] as const;
 
+const SOURCE_SETTING_PREFIXES: Record<string, string> = {
+  "gmail:personal": "sources.gmail.personal",
+  "google_calendar:primary": "sources.google_calendar.primary",
+};
+
+type SourceAuthState = {
+  status: "disconnected" | "stub_connected";
+  accountEmail: string | null;
+};
+
 export function ControlCenterPage() {
   const { t } = useI18n();
   const [tab, setTab] = useState<"sources" | "rules" | "models">("sources");
+  const [selectedInstanceId, setSelectedInstanceId] = useState<string | null>(null);
   const queryClient = useQueryClient();
   const manifestsQuery = useQuery({ queryKey: ["connectors", "manifests"], queryFn: api.getConnectorManifests });
   const statusQuery = useQuery({ queryKey: ["connectors", "status"], queryFn: api.getConnectorStatus });
@@ -38,7 +49,8 @@ export function ControlCenterPage() {
     },
   });
   const instanceMutation = useMutation({
-    mutationFn: ({ id, enabled }: { id: string; enabled: boolean }) => api.patchConnectorInstance(id, { enabled }),
+    mutationFn: ({ id, enabled, polling_interval_min }: { id: string; enabled?: boolean; polling_interval_min?: number }) =>
+      api.patchConnectorInstance(id, { enabled, polling_interval_min }),
     onSuccess: async () => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["connectors", "instances"] }),
@@ -56,6 +68,22 @@ export function ControlCenterPage() {
       ]);
     },
   });
+  const authMutation = useMutation({
+    mutationFn: ({ connectorId, action }: { connectorId: string; action: "connect" | "disconnect" | "reauth" }) => {
+      if (connectorId === "gmail") {
+        return action === "disconnect" ? api.disconnectGmail() : api.connectGmail();
+      }
+      return action === "disconnect" ? api.disconnectGoogleCalendar() : api.connectGoogleCalendar();
+    },
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["settings"] }),
+        queryClient.invalidateQueries({ queryKey: ["connectors", "instances"] }),
+        queryClient.invalidateQueries({ queryKey: ["connectors", "status"] }),
+        queryClient.invalidateQueries({ queryKey: ["logs"] }),
+      ]);
+    },
+  });
 
   const settingsMap = useMemo(() => {
     return new Map((settingsQuery.data ?? []).map((item) => [item.key, item.value_json]));
@@ -66,6 +94,20 @@ export function ControlCenterPage() {
   const tooltips = indexTooltipRegistry(helpQuery.data ?? []);
   const sourceLoading = manifestsQuery.isPending || statusQuery.isPending || instancesQuery.isPending;
   const modelsLoading = settingsQuery.isPending || helpQuery.isPending || modelStatusQuery.isPending;
+  const sourceInstances = instancesQuery.data ?? [];
+
+  useEffect(() => {
+    if (!sourceInstances.length) return;
+    if (selectedInstanceId && sourceInstances.some((item) => item.id === selectedInstanceId)) return;
+    const preferred =
+      sourceInstances.find((item) => item.connector_id === "gmail") ??
+      sourceInstances.find((item) => item.connector_id !== "manual") ??
+      sourceInstances[0];
+    setSelectedInstanceId(preferred.id);
+  }, [selectedInstanceId, sourceInstances]);
+
+  const selectedInstance = sourceInstances.find((item) => item.id === selectedInstanceId) ?? sourceInstances[0] ?? null;
+  const selectedManifest = manifestsQuery.data?.find((item) => item.connector_id === selectedInstance?.connector_id) ?? null;
 
   return (
     <div className="panel full-height">
@@ -90,7 +132,7 @@ export function ControlCenterPage() {
             ? manifestsQuery.data?.map((manifest) => {
                 const connectorId = manifest.connector_id;
                 const status = statusQuery.data?.find((item) => item.connector_id === connectorId);
-                const instances = instancesQuery.data?.filter((item) => item.connector_id === connectorId) ?? [];
+                const instances = sourceInstances.filter((item) => item.connector_id === connectorId);
                 const statusValue = status?.status ?? manifest.status;
                 return (
                   <section key={connectorId} className="source-card">
@@ -113,51 +155,79 @@ export function ControlCenterPage() {
                         <strong>{manifest.outputs.map((output) => formatOutputKind(output, t)).join(", ")}</strong>
                       </div>
                     </div>
-                    {instances.map((instance) => (
-                      <div key={instance.id} className="source-instance">
-                        <div className="toggle-row">
-                          <div className="compact-stack">
-                            <strong>{instance.account_label}</strong>
-                            {instance.last_error ? <span className="error-text">{instance.last_error}</span> : null}
+                    {instances.map((instance) => {
+                      const authState = getSourceAuthState(instance.id, settingsMap);
+                      return (
+                        <div
+                          key={instance.id}
+                          className={`source-instance ${selectedInstanceId === instance.id ? "selected-source-instance" : ""}`}
+                        >
+                          <div className="toggle-row">
+                            <div className="compact-stack">
+                              <strong>{instance.account_label}</strong>
+                              <span className="muted-text">{formatAuthState(authState.status, t)}</span>
+                              {authState.accountEmail ? <span className="muted-text">{authState.accountEmail}</span> : null}
+                              {instance.last_error ? <span className="error-text">{instance.last_error}</span> : null}
+                            </div>
+                            <label className="toggle-row toggle-inline">
+                              <span>{t("controlCenter.enabledLabel")}</span>
+                              <input
+                                type="checkbox"
+                                checked={instance.enabled}
+                                onChange={(event) =>
+                                  instanceMutation.mutate({ id: instance.id, enabled: event.target.checked })
+                                }
+                              />
+                            </label>
                           </div>
-                          <label className="toggle-row toggle-inline">
-                            <span>{t("controlCenter.enabledLabel")}</span>
-                            <input
-                              type="checkbox"
-                              checked={instance.enabled}
-                              onChange={(event) =>
-                                instanceMutation.mutate({ id: instance.id, enabled: event.target.checked })
-                              }
-                            />
-                          </label>
-                        </div>
-                        <div className="source-meta">
-                          <div>
-                            <span className="muted-text">{t("controlCenter.polling")}</span>
-                            <strong>
-                              {manifest.supports_polling
-                                ? `${instance.polling_interval_min ?? 15} min`
-                                : t("controlCenter.manualOnly")}
-                            </strong>
+                          <div className="source-meta">
+                            <div>
+                              <span className="muted-text">{t("controlCenter.polling")}</span>
+                              <strong>
+                                {manifest.supports_polling
+                                  ? `${instance.polling_interval_min ?? 15} min`
+                                  : t("controlCenter.manualOnly")}
+                              </strong>
+                            </div>
+                            <div>
+                              <span className="muted-text">{t("controlCenter.connectionStatus")}</span>
+                              <strong>{formatAuthState(authState.status, t)}</strong>
+                            </div>
                           </div>
-                          <div>
-                            <span className="muted-text">{t("controlCenter.lastSync")}</span>
-                            <strong>
-                              {instance.last_sync_at ? new Date(instance.last_sync_at).toLocaleString() : "-"}
-                            </strong>
+                          <div className="button-row">
+                            <button type="button" className="text-button" onClick={() => setSelectedInstanceId(instance.id)}>
+                              {t("controlCenter.manage")}
+                            </button>
+                            <button type="button" className="text-button" onClick={() => syncMutation.mutate(instance.id)}>
+                              {t("actions.syncNow")}
+                            </button>
                           </div>
                         </div>
-                        <div className="button-row">
-                          <button type="button" className="text-button" onClick={() => syncMutation.mutate(instance.id)}>
-                            {t("actions.syncNow")}
-                          </button>
-                        </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </section>
                 );
               })
             : null}
+          {selectedInstance && selectedManifest ? (
+            <SourceDetailPanel
+              instance={selectedInstance}
+              manifest={selectedManifest}
+              authState={getSourceAuthState(selectedInstance.id, settingsMap)}
+              settingsMap={settingsMap}
+              tooltips={tooltips}
+              onSaveSetting={(key, value) => settingMutation.mutate({ key, value })}
+              onSavePolling={(polling_interval_min) =>
+                instanceMutation.mutate({ id: selectedInstance.id, polling_interval_min })
+              }
+              onAuthAction={(action) => authMutation.mutate({ connectorId: selectedInstance.connector_id, action })}
+              authPending={authMutation.isPending}
+            />
+          ) : (
+            <section className="panel source-detail-panel">
+              <p className="muted-text">{t("controlCenter.noSourceSelected")}</p>
+            </section>
+          )}
         </div>
       ) : null}
       {tab === "rules" ? (
@@ -214,7 +284,10 @@ export function ControlCenterPage() {
                   />
                 ) : null}
               </div>
-              <select value={modelPreset} onChange={(event) => settingMutation.mutate({ key: "models.active_preset", value: event.target.value })}>
+              <select
+                value={modelPreset}
+                onChange={(event) => settingMutation.mutate({ key: "models.active_preset", value: event.target.value })}
+              >
                 <option value="local_cheap">Local Cheap</option>
                 <option value="balanced">Balanced</option>
                 <option value="quality_first">Quality First</option>
@@ -240,7 +313,9 @@ export function ControlCenterPage() {
               </select>
             </div>
             <p className="muted-text">
-              {providerBackend === "ollama" ? t("controlCenter.providerNoteOllama") : t("controlCenter.providerNoteMock")}
+              {providerBackend === "ollama"
+                ? t("controlCenter.providerNoteOllama")
+                : t("controlCenter.providerNoteMock")}
             </p>
           </div>
           {modelPreset === "manual" ? (
@@ -324,6 +399,250 @@ export function ControlCenterPage() {
   );
 }
 
+function SourceDetailPanel({
+  instance,
+  manifest,
+  authState,
+  settingsMap,
+  tooltips,
+  onSaveSetting,
+  onSavePolling,
+  onAuthAction,
+  authPending,
+}: {
+  instance: ConnectorInstance;
+  manifest: { connector_id: string; display_name: string };
+  authState: SourceAuthState;
+  settingsMap: Map<string, unknown>;
+  tooltips: Record<string, HelpTooltipEntry>;
+  onSaveSetting: (key: string, value: unknown) => void;
+  onSavePolling: (polling_interval_min: number) => void;
+  onAuthAction: (action: "connect" | "disconnect" | "reauth") => void;
+  authPending: boolean;
+}) {
+  const { t } = useI18n();
+  const sourcePrefix = getSourceSettingPrefix(instance.id);
+  const rawRetention = Number(settingsMap.get("privacy.raw_snapshot_retention_days") ?? 30);
+  const pollingValue = String(instance.polling_interval_min ?? 15);
+  const headerTitle = `${manifest.display_name} · ${instance.account_label}`;
+
+  return (
+    <section className="panel source-detail-panel">
+      <div className="section-header">
+        <div className="compact-stack detail-header-copy">
+          <h3>{headerTitle}</h3>
+          <span className="muted-text">{t("controlCenter.sourceDetails")}</span>
+        </div>
+        <span className={`status-pill ${authState.status === "stub_connected" ? "status-enabled" : "status-disabled"}`}>
+          {formatAuthState(authState.status, t)}
+        </span>
+      </div>
+      <div className="source-meta">
+        <div>
+          <span className="muted-text">{t("controlCenter.connectionStatus")}</span>
+          <strong>{formatAuthState(authState.status, t)}</strong>
+        </div>
+        <div>
+          <span className="muted-text">{t("controlCenter.connectedAccount")}</span>
+          <strong>{authState.accountEmail ?? "-"}</strong>
+        </div>
+      </div>
+      <div className="button-row detail-toolbar">
+        {instance.connector_id === "manual" ? null : authState.status === "stub_connected" ? (
+          <>
+            <button
+              type="button"
+              className="text-button"
+              disabled={authPending}
+              onClick={() => onAuthAction("reauth")}
+            >
+              {t("controlCenter.reauthenticate")}
+            </button>
+            <button
+              type="button"
+              className="text-button"
+              disabled={authPending}
+              onClick={() => onAuthAction("disconnect")}
+            >
+              {t("controlCenter.disconnectSource")}
+            </button>
+          </>
+        ) : (
+          <button
+            type="button"
+            className="text-button"
+            disabled={authPending}
+            onClick={() => onAuthAction("connect")}
+          >
+            {instance.connector_id === "gmail" ? t("controlCenter.connectGmail") : t("controlCenter.connectGoogleCalendar")}
+          </button>
+        )}
+      </div>
+      <p className="muted-text detail-note">
+        {instance.connector_id === "manual"
+          ? t("controlCenter.manualSourceNote")
+          : authState.status === "stub_connected"
+            ? t("controlCenter.localStubConnectedNote")
+            : t("controlCenter.localStubDisconnectedNote")}
+      </p>
+      {instance.last_error ? <p className="error-text">{instance.last_error}</p> : null}
+      <SourceTextSettingRow
+        label={t("controlCenter.pollingInterval")}
+        settingKey={`${instance.id}.polling_interval_min`}
+        value={pollingValue}
+        inputType="number"
+        onSave={(value) => onSavePolling(Number(value))}
+      />
+      {instance.connector_id === "gmail" && sourcePrefix ? (
+        <>
+          <SourceTextSettingRow
+            label={t("controlCenter.includeLabels")}
+            settingKey={`${sourcePrefix}.include_labels`}
+            value={stringifyStringList(settingsMap.get(`${sourcePrefix}.include_labels`))}
+            tooltip={tooltips[`${sourcePrefix}.include_labels`]}
+            onSave={(value) => onSaveSetting(`${sourcePrefix}.include_labels`, parseCommaSeparatedList(value))}
+          />
+          <SourceTextSettingRow
+            label={t("controlCenter.excludeLabels")}
+            settingKey={`${sourcePrefix}.exclude_labels`}
+            value={stringifyStringList(settingsMap.get(`${sourcePrefix}.exclude_labels`))}
+            tooltip={tooltips[`${sourcePrefix}.exclude_labels`]}
+            onSave={(value) => onSaveSetting(`${sourcePrefix}.exclude_labels`, parseCommaSeparatedList(value))}
+          />
+          <SourceToggleSettingRow
+            label={t("controlCenter.fetchThreadContext")}
+            settingKey={`${sourcePrefix}.fetch_thread_context`}
+            checked={Boolean(settingsMap.get(`${sourcePrefix}.fetch_thread_context`) ?? true)}
+            tooltip={tooltips[`${sourcePrefix}.fetch_thread_context`]}
+            onToggle={(checked) => onSaveSetting(`${sourcePrefix}.fetch_thread_context`, checked)}
+          />
+          <SourceToggleSettingRow
+            label={t("controlCenter.sourceAutoDrafts")}
+            settingKey={`${sourcePrefix}.auto_generate_drafts`}
+            checked={Boolean(settingsMap.get(`${sourcePrefix}.auto_generate_drafts`) ?? true)}
+            tooltip={tooltips[`${sourcePrefix}.auto_generate_drafts`]}
+            onToggle={(checked) => onSaveSetting(`${sourcePrefix}.auto_generate_drafts`, checked)}
+          />
+          <SourceTextSettingRow
+            label={t("settings.labels.rawSnapshotRetentionDays")}
+            settingKey="privacy.raw_snapshot_retention_days"
+            value={String(rawRetention)}
+            inputType="number"
+            tooltip={tooltips["privacy.raw_snapshot_retention_days"]}
+            onSave={(value) => onSaveSetting("privacy.raw_snapshot_retention_days", Number(value))}
+          />
+        </>
+      ) : null}
+      {instance.connector_id === "google_calendar" && sourcePrefix ? (
+        <>
+          <SourceTextSettingRow
+            label={t("controlCenter.readCalendars")}
+            settingKey={`${sourcePrefix}.read_calendars`}
+            value={stringifyStringList(settingsMap.get(`${sourcePrefix}.read_calendars`))}
+            tooltip={tooltips[`${sourcePrefix}.read_calendars`]}
+            onSave={(value) => onSaveSetting(`${sourcePrefix}.read_calendars`, parseCommaSeparatedList(value))}
+          />
+          <SourceTextSettingRow
+            label={t("controlCenter.defaultWriteCalendar")}
+            settingKey={`${sourcePrefix}.default_write_calendar`}
+            value={String(settingsMap.get(`${sourcePrefix}.default_write_calendar`) ?? "primary")}
+            tooltip={tooltips[`${sourcePrefix}.default_write_calendar`]}
+            onSave={(value) => onSaveSetting(`${sourcePrefix}.default_write_calendar`, value)}
+          />
+          <SourceToggleSettingRow
+            label={t("settings.labels.autoImportCalendarItems")}
+            settingKey="calendar.auto_import_calendar_items"
+            checked={Boolean(settingsMap.get("calendar.auto_import_calendar_items") ?? true)}
+            tooltip={tooltips["calendar.auto_import_calendar_items"]}
+            onToggle={(checked) => onSaveSetting("calendar.auto_import_calendar_items", checked)}
+          />
+          <SourceToggleSettingRow
+            label={t("settings.labels.askBeforeCalendarPublish")}
+            settingKey="automation.ask_before_calendar_publish"
+            checked={Boolean(settingsMap.get("automation.ask_before_calendar_publish") ?? true)}
+            tooltip={tooltips["automation.ask_before_calendar_publish"]}
+            onToggle={(checked) => onSaveSetting("automation.ask_before_calendar_publish", checked)}
+          />
+        </>
+      ) : null}
+    </section>
+  );
+}
+
+function SourceTextSettingRow({
+  label,
+  settingKey,
+  value,
+  tooltip,
+  inputType = "text",
+  onSave,
+}: {
+  label: string;
+  settingKey: string;
+  value: string;
+  tooltip?: HelpTooltipEntry;
+  inputType?: "text" | "number";
+  onSave: (value: string) => void;
+}) {
+  const { t } = useI18n();
+  const [draft, setDraft] = useState(value);
+
+  useEffect(() => {
+    setDraft(value);
+  }, [value]);
+
+  return (
+    <div className="setting-row source-detail-row">
+      <div className="setting-heading">
+        <div className="setting-label">
+          <span>{label}</span>
+          {tooltip ? <HelpTooltip title={tooltip.title} body={tooltip.body} /> : null}
+        </div>
+        <span className="setting-key">{settingKey}</span>
+      </div>
+      <div className="setting-action-stack">
+        <div className="setting-action-row">
+          <input aria-label={label} type={inputType} value={draft} onChange={(event) => setDraft(event.target.value)} />
+          <button type="button" className="text-button" onClick={() => onSave(draft)}>
+            {t("actions.save")}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function SourceToggleSettingRow({
+  label,
+  settingKey,
+  checked,
+  tooltip,
+  onToggle,
+}: {
+  label: string;
+  settingKey: string;
+  checked: boolean;
+  tooltip?: HelpTooltipEntry;
+  onToggle: (checked: boolean) => void;
+}) {
+  const { t } = useI18n();
+  return (
+    <div className="setting-row source-detail-row">
+      <div className="setting-heading">
+        <div className="setting-label">
+          <span>{label}</span>
+          {tooltip ? <HelpTooltip title={tooltip.title} body={tooltip.body} /> : null}
+        </div>
+        <span className="setting-key">{settingKey}</span>
+      </div>
+      <label className="setting-toggle">
+        <span className="muted-text">{checked ? t("settings.enabled") : t("settings.disabled")}</span>
+        <input aria-label={label} type="checkbox" checked={checked} onChange={(event) => onToggle(event.target.checked)} />
+      </label>
+    </div>
+  );
+}
+
 function ModelTextSettingRow({
   label,
   value,
@@ -358,6 +677,34 @@ function ModelTextSettingRow({
   );
 }
 
+function getSourceSettingPrefix(instanceId: string): string | null {
+  return SOURCE_SETTING_PREFIXES[instanceId] ?? null;
+}
+
+function getSourceAuthState(instanceId: string, settingsMap: Map<string, unknown>): SourceAuthState {
+  const prefix = getSourceSettingPrefix(instanceId);
+  if (!prefix) {
+    return { status: "disconnected", accountEmail: null };
+  }
+  const status = String(settingsMap.get(`${prefix}.auth_state`) ?? "disconnected");
+  const accountEmail = String(settingsMap.get(`${prefix}.account_email`) ?? "").trim();
+  return {
+    status: status === "stub_connected" ? "stub_connected" : "disconnected",
+    accountEmail: accountEmail || null,
+  };
+}
+
+function stringifyStringList(value: unknown): string {
+  return Array.isArray(value) ? value.join(", ") : "";
+}
+
+function parseCommaSeparatedList(value: string): string[] {
+  return value
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
 function formatStatus(
   status: string,
   t: (key: string) => string,
@@ -367,13 +714,20 @@ function formatStatus(
   return t("controlCenter.statusDisabled");
 }
 
+function formatAuthState(
+  status: "disconnected" | "stub_connected",
+  t: (key: string) => string,
+) {
+  if (status === "stub_connected") return t("controlCenter.authStubConnected");
+  return t("controlCenter.authDisconnected");
+}
+
 function formatStageLabel(stage: string, t: (key: string) => string) {
   if (stage === "candidate_detection") return t("controlCenter.stageCandidateDetection");
   if (stage === "work_item_extraction") return t("controlCenter.stageWorkItemExtraction");
   if (stage === "rule_compiler") return t("controlCenter.stageRuleCompiler");
   return t("controlCenter.stageScheduleExplanation");
 }
-
 
 function formatConnectorCategory(
   category: string,

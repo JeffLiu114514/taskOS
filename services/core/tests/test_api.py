@@ -129,6 +129,8 @@ def test_settings_manual_and_preference_chat() -> None:
     assert "automation.auto_generate_drafts" in setting_keys
     assert "models.provider_backend" in setting_keys
     assert "models.manual_work_item_extraction_model" in setting_keys
+    assert "sources.gmail.personal.include_labels" in setting_keys
+    assert "sources.google_calendar.primary.read_calendars" in setting_keys
 
     patch_response = client.patch(
         "/settings/models.active_preset",
@@ -162,6 +164,8 @@ def test_settings_manual_and_preference_chat() -> None:
     assert "privacy.raw_snapshot_retention_days" in help_keys
     assert "models.provider_backend" in help_keys
     assert "models.ollama_base_url" in help_keys
+    assert "sources.gmail.personal.include_labels" in help_keys
+    assert "sources.google_calendar.primary.read_calendars" in help_keys
 
     preset_help = client.get("/help/tooltips/models.active_preset")
     assert preset_help.status_code == 200
@@ -258,6 +262,36 @@ def test_ignore_draft_persists_ignored_state() -> None:
     ignored = client.get(f"/drafts/{draft['draft_id']}").json()
     assert ignored["status"] == "ignored"
     assert client.get("/drafts?status=pending_review").json() == []
+
+
+def test_connector_stub_connect_and_disconnect_updates_source_state() -> None:
+    reset_db()
+    client = TestClient(app)
+
+    connect_response = client.post("/connectors/gmail/connect")
+    assert connect_response.status_code == 200
+    assert connect_response.json()["auth_state"] == "stub_connected"
+    assert connect_response.json()["account_email"] == "local-placeholder@gmail.local"
+
+    instance = client.get("/connectors/instances").json()
+    gmail = next(item for item in instance if item["id"] == "gmail:personal")
+    assert gmail["enabled"] is True
+
+    auth_state = client.get("/settings/sources.gmail.personal.auth_state")
+    assert auth_state.status_code == 200
+    assert auth_state.json()["value_json"] == "stub_connected"
+
+    disconnect_response = client.post("/connectors/gmail/disconnect")
+    assert disconnect_response.status_code == 200
+    assert disconnect_response.json()["auth_state"] == "disconnected"
+
+    instance = client.get("/connectors/instances").json()
+    gmail = next(item for item in instance if item["id"] == "gmail:personal")
+    assert gmail["enabled"] is False
+
+    auth_state = client.get("/settings/sources.gmail.personal.auth_state")
+    assert auth_state.status_code == 200
+    assert auth_state.json()["value_json"] == "disconnected"
 
 
 def test_connector_bootstrap_is_stable_under_parallel_sessions() -> None:

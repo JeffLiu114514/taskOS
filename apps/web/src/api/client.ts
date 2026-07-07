@@ -109,6 +109,13 @@ export type ConnectorSyncResult = {
   message: string;
 };
 
+export type ConnectorConnectionResult = {
+  instance: ConnectorInstance;
+  auth_state: "disconnected" | "stub_connected";
+  account_email: string | null;
+  message: string;
+};
+
 export type ModelStageStatus = {
   stage: string;
   model_name: string;
@@ -227,6 +234,24 @@ export const api = {
     }),
   syncConnectorInstance: (instanceId: string) =>
     request<ConnectorSyncResult>(`/connectors/instances/${instanceId}/sync-now`, {
+      method: "POST",
+    }),
+  connectGmail: (account_email?: string) =>
+    request<ConnectorConnectionResult>("/connectors/gmail/connect", {
+      method: "POST",
+      body: JSON.stringify({ account_email }),
+    }),
+  disconnectGmail: () =>
+    request<ConnectorConnectionResult>("/connectors/gmail/disconnect", {
+      method: "POST",
+    }),
+  connectGoogleCalendar: (account_email?: string) =>
+    request<ConnectorConnectionResult>("/connectors/google-calendar/connect", {
+      method: "POST",
+      body: JSON.stringify({ account_email }),
+    }),
+  disconnectGoogleCalendar: () =>
+    request<ConnectorConnectionResult>("/connectors/google-calendar/disconnect", {
       method: "POST",
     }),
   getModelStatus: () => request<ModelsStatus>("/models/status"),

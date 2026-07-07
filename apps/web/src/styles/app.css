@@ -605,3 +605,30 @@ pre {
     align-items: stretch;
   }
 }
+
+
+.selected-source-instance {
+  border-top-color: #93c5fd;
+  background: rgba(219, 234, 254, 0.35);
+  margin: 0 -8px;
+  padding: 12px 8px 0;
+  border-radius: 8px;
+}
+
+.source-detail-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.detail-header-copy h3 {
+  margin: 0;
+}
+
+.detail-toolbar {
+  justify-content: flex-start;
+}
+
+.detail-note {
+  margin: 0;
+}

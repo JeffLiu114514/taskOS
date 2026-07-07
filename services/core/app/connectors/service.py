@@ -7,8 +7,10 @@ from sqlalchemy.orm import Session
 
 from app.connectors.manifests import CONNECTOR_MANIFESTS, DEFAULT_CONNECTOR_INSTANCES
 from app.core.errors import TaskOSError
-from app.db.models import ConnectorInstanceModel
+from app.db.models import ConnectorInstanceModel, SettingModel
 from app.domain.schemas import (
+    ConnectorConnectionRequest,
+    ConnectorConnectionResult,
     ConnectorInstance,
     ConnectorInstanceUpdateRequest,
     ConnectorManifest,
@@ -16,6 +18,20 @@ from app.domain.schemas import (
     ConnectorSyncResult,
 )
 from app.logs.service import write_log
+from app.settings.service import ensure_default_settings
+
+CONNECTOR_INSTANCE_IDS = {
+    "gmail": "gmail:personal",
+    "google_calendar": "google_calendar:primary",
+}
+CONNECTOR_SOURCE_PREFIXES = {
+    "gmail:personal": "sources.gmail.personal",
+    "google_calendar:primary": "sources.google_calendar.primary",
+}
+DEFAULT_SOURCE_EMAILS = {
+    "gmail": "local-placeholder@gmail.local",
+    "google_calendar": "local-calendar@taskos.local",
+}
 
 
 def list_connector_manifests() -> list[ConnectorManifest]:
@@ -106,6 +122,67 @@ def update_connector_instance(
     return _serialize_instance(row)
 
 
+def connect_connector(
+    db: Session,
+    connector_id: str,
+    body: ConnectorConnectionRequest | None = None,
+) -> ConnectorConnectionResult:
+    ensure_default_settings(db)
+    ensure_connector_instances(db)
+    row = _get_default_instance(db, connector_id)
+    prefix = _get_source_prefix(row.id)
+    account_email = (body.account_email.strip() if body and body.account_email else "") or DEFAULT_SOURCE_EMAILS[connector_id]
+    _upsert_setting(db, f"{prefix}.auth_state", "stub_connected")
+    _upsert_setting(db, f"{prefix}.account_email", account_email)
+    row.enabled = True
+    row.last_error = None
+    row.updated_at = datetime.utcnow()
+    db.commit()
+    db.refresh(row)
+    write_log(
+        db,
+        severity="info",
+        stage="connector_auth_connected",
+        message="Connector connected via local stub flow",
+        related_ids={"connector_instance_id": row.id},
+        details={"connector_id": row.connector_id, "account_email": account_email},
+    )
+    return ConnectorConnectionResult(
+        instance=_serialize_instance(row),
+        auth_state="stub_connected",
+        account_email=account_email,
+        message="Local placeholder connected. Real OAuth is not configured in this build.",
+    )
+
+
+def disconnect_connector(db: Session, connector_id: str) -> ConnectorConnectionResult:
+    ensure_default_settings(db)
+    ensure_connector_instances(db)
+    row = _get_default_instance(db, connector_id)
+    prefix = _get_source_prefix(row.id)
+    _upsert_setting(db, f"{prefix}.auth_state", "disconnected")
+    _upsert_setting(db, f"{prefix}.account_email", "")
+    row.enabled = False
+    row.last_error = None
+    row.updated_at = datetime.utcnow()
+    db.commit()
+    db.refresh(row)
+    write_log(
+        db,
+        severity="info",
+        stage="connector_auth_disconnected",
+        message="Connector disconnected",
+        related_ids={"connector_instance_id": row.id},
+        details={"connector_id": row.connector_id},
+    )
+    return ConnectorConnectionResult(
+        instance=_serialize_instance(row),
+        auth_state="disconnected",
+        account_email=None,
+        message="Connector disconnected. Real OAuth tokens were never created in this local stub flow.",
+    )
+
+
 def sync_connector_instance(db: Session, instance_id: str) -> ConnectorSyncResult:
     ensure_connector_instances(db)
     row = db.get(ConnectorInstanceModel, instance_id)
@@ -176,6 +253,32 @@ def sync_connector_instance(db: Session, instance_id: str) -> ConnectorSyncResul
         outcome="error",
         message=row.last_error,
     )
+
+
+def _get_default_instance(db: Session, connector_id: str) -> ConnectorInstanceModel:
+    instance_id = CONNECTOR_INSTANCE_IDS.get(connector_id)
+    if not instance_id:
+        raise TaskOSError(f"Connector does not support connect/disconnect: {connector_id}", 400, "unsupported_connector_auth")
+    row = db.get(ConnectorInstanceModel, instance_id)
+    if row is None:
+        raise TaskOSError(f"Unknown connector instance: {instance_id}", 404, "unknown_connector_instance")
+    return row
+
+
+def _get_source_prefix(instance_id: str) -> str:
+    prefix = CONNECTOR_SOURCE_PREFIXES.get(instance_id)
+    if not prefix:
+        raise TaskOSError(f"Unsupported connector source: {instance_id}", 400, "unsupported_connector_source")
+    return prefix
+
+
+def _upsert_setting(db: Session, key: str, value: object) -> None:
+    row = db.get(SettingModel, key)
+    if row is None:
+        db.add(SettingModel(key=key, value_json=value, updated_at=datetime.utcnow()))
+    else:
+        row.value_json = value
+        row.updated_at = datetime.utcnow()
 
 
 def _serialize_instance(row: ConnectorInstanceModel) -> ConnectorInstance:

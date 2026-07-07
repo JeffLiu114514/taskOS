@@ -58,6 +58,46 @@ test("settings tooltip and locale persistence work", async ({ page, request }) =
   }
 });
 
+
+
+test("control center source detail panel manages placeholder gmail connection", async ({ page, request }) => {
+  await request.patch(`${API_BASE}/settings/sources.gmail.personal.auth_state`, {
+    data: { value_json: "disconnected" },
+  });
+  await request.patch(`${API_BASE}/settings/sources.gmail.personal.account_email`, {
+    data: { value_json: "" },
+  });
+  await request.patch(`${API_BASE}/settings/sources.gmail.personal.include_labels`, {
+    data: { value_json: ["INBOX"] },
+  });
+
+  try {
+    await page.goto("/control-center");
+    const gmailCard = page.locator(".source-card").filter({ hasText: "Gmail" }).first();
+    await gmailCard.getByRole("button", { name: "管理" }).click();
+    const detail = page.locator(".source-detail-panel");
+    await expect(detail).toContainText("未连接");
+    await detail.getByRole("button", { name: "连接 Gmail" }).click();
+    await expect(detail).toContainText("已连接（本地占位）");
+    await expect(detail).toContainText("local-placeholder@gmail.local");
+
+    const includeLabelsRow = detail.locator(".setting-row").filter({ hasText: "包含标签" }).first();
+    await includeLabelsRow.getByRole("textbox", { name: "包含标签" }).fill("INBOX, STARRED");
+    await includeLabelsRow.getByRole("button", { name: "保存" }).click();
+
+    const includeLabelsResponse = await request.get(`${API_BASE}/settings/sources.gmail.personal.include_labels`);
+    expect((await includeLabelsResponse.json()).value_json).toEqual(["INBOX", "STARRED"]);
+
+    await detail.getByRole("button", { name: "断开连接" }).click();
+    await expect(detail).toContainText("未连接");
+  } finally {
+    await request.post(`${API_BASE}/connectors/gmail/disconnect`);
+    await request.patch(`${API_BASE}/settings/sources.gmail.personal.include_labels`, {
+      data: { value_json: ["INBOX"] },
+    });
+  }
+});
+
 test("control center connector instances expose enable and sync status", async ({ page, request }) => {
   await request.patch(`${API_BASE}/connectors/instances/gmail:personal`, {
     data: { enabled: false },

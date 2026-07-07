@@ -263,6 +263,78 @@
         "en-US": "When the preset is Manual, this model explains why a scheduling option is recommended."
       },
       "related_manual_entry": "manual.models.choose_model_preset"
+    },
+    {
+      "key": "sources.gmail.personal.include_labels",
+      "title": {
+        "zh-CN": "Gmail 包含标签",
+        "en-US": "Gmail Include Labels"
+      },
+      "body": {
+        "zh-CN": "只拉取包含这些 Gmail labels 的邮件线程。用逗号分隔多个值。",
+        "en-US": "Only poll Gmail threads that include these labels. Separate multiple labels with commas."
+      },
+      "related_manual_entry": "manual.sources.gmail_setup"
+    },
+    {
+      "key": "sources.gmail.personal.exclude_labels",
+      "title": {
+        "zh-CN": "Gmail 排除标签",
+        "en-US": "Gmail Exclude Labels"
+      },
+      "body": {
+        "zh-CN": "拉取前先过滤掉这些 labels，常见值包括 SPAM 和 TRASH。",
+        "en-US": "Filters out these labels before polling. Common values include SPAM and TRASH."
+      },
+      "related_manual_entry": "manual.sources.gmail_setup"
+    },
+    {
+      "key": "sources.gmail.personal.fetch_thread_context",
+      "title": {
+        "zh-CN": "拉取线程上下文",
+        "en-US": "Fetch Thread Context"
+      },
+      "body": {
+        "zh-CN": "开启后，Gmail 来源会尽量保留同一线程的上下文，而不是只看单封邮件。",
+        "en-US": "When enabled, the Gmail source keeps as much thread context as possible instead of treating each message in isolation."
+      },
+      "related_manual_entry": "manual.sources.gmail_setup"
+    },
+    {
+      "key": "sources.gmail.personal.auto_generate_drafts",
+      "title": {
+        "zh-CN": "Gmail 自动生成草稿",
+        "en-US": "Gmail Auto Generate Drafts"
+      },
+      "body": {
+        "zh-CN": "控制 Gmail 拉取到的新输入是否默认立即进入 draft extraction。",
+        "en-US": "Controls whether newly polled Gmail inputs automatically continue into draft extraction."
+      },
+      "related_manual_entry": "manual.sources.gmail_setup"
+    },
+    {
+      "key": "sources.google_calendar.primary.read_calendars",
+      "title": {
+        "zh-CN": "读取哪些日历",
+        "en-US": "Read Calendars"
+      },
+      "body": {
+        "zh-CN": "定义 Google Calendar 来源会拉取哪些 calendar。多个值用逗号分隔。",
+        "en-US": "Defines which Google Calendars are read by the source. Separate multiple calendars with commas."
+      },
+      "related_manual_entry": "manual.sources.google_calendar_setup"
+    },
+    {
+      "key": "sources.google_calendar.primary.default_write_calendar",
+      "title": {
+        "zh-CN": "默认写入日历",
+        "en-US": "Default Write Calendar"
+      },
+      "body": {
+        "zh-CN": "当未来启用 publish 流程时，ScheduleBlock 默认写入这个 calendar。",
+        "en-US": "When publish flows are enabled later, ScheduleBlocks write to this calendar by default."
+      },
+      "related_manual_entry": "manual.sources.google_calendar_setup"
     }
   ]
 }
