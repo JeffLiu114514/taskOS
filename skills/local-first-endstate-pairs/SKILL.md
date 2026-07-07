@@ -12,6 +12,7 @@ Generate the smallest test set that proves distinct workflow transitions and per
 1. Read the roadmap or design gates that define required invariants and release criteria.
 2. Read the actual schemas, API routes, and current tests before inventing cases.
 3. Read [references/taskos-state-contract.md](references/taskos-state-contract.md) and [references/repo-map.md](references/repo-map.md) when working on this repo shape.
+4. If the shorthand state contract and the current roadmap or release gate disagree, prefer the version-scoped roadmap or release gate. On TaskOS v0.1 this keeps distinct cases for Google Calendar auto-import on/off and explicit calendar publish confirmation.
 
 ## Derive The State Contract
 

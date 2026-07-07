@@ -135,10 +135,11 @@ export function WorkItemDrawer({
   const defaultWriteCalendar =
     stringOrNull(settingsMap.get("sources.google_calendar.primary.default_write_calendar")) ?? "primary";
   const askBeforeCalendarPublish = Boolean(settingsMap.get("automation.ask_before_calendar_publish") ?? true);
-  const publishError =
-    (publishMutation.error instanceof Error && publishMutation.error.message) ||
-    (unpublishMutation.error instanceof Error && unpublishMutation.error.message) ||
-    "";
+  const publishError = publishMutation.error
+    ? getApiErrorMessage(publishMutation.error, t)
+    : unpublishMutation.error
+      ? getApiErrorMessage(unpublishMutation.error, t)
+      : "";
 
   return (
     <>

@@ -92,6 +92,9 @@ def run_manual_work_item_case(client: TestClient, case: dict) -> None:
     input_response = client.post("/inputs/manual", json=input_payload)
     assert input_response.status_code == 200
     input_id = input_response.json()["input_id"]
+    assert_expected_canonical_input(
+        client, input_id, case["expected"].get("canonical_input")
+    )
 
     analyze_response = None
     draft = None
@@ -119,6 +122,7 @@ def run_manual_work_item_case(client: TestClient, case: dict) -> None:
                 "status_after_confirm", expected_item["status"]
             )
             assert expected_item["title_contains"] in work_item["title"]
+            assert_expected_work_item(work_item, expected_item, input_id=input_id)
         elif action["type"] == "schedule_first_option":
             assert work_item is not None
             options_response = client.post(f"/work-items/{work_item['id']}/schedule-options")
@@ -129,12 +133,24 @@ def run_manual_work_item_case(client: TestClient, case: dict) -> None:
                 f"/work-items/{work_item['id']}/schedule", json=options[0]
             )
             assert schedule_response.status_code == 200
-            blocks = client.get("/schedule-blocks").json()
+            scheduled_block = schedule_response.json()
             expected_block = case["expected"]["schedule_block"]
+            assert expected_block["title_contains"] in scheduled_block["title"]
+            if expected_block.get("references_confirmed_work_item"):
+                assert scheduled_block["work_item_id"] == work_item["id"]
+            if "payload_parent_kind" in expected_block:
+                assert (
+                    scheduled_block["payload"]["parent_kind"]
+                    == expected_block["payload_parent_kind"]
+                )
+            for reason_code in expected_block.get("reason_codes_contains", []):
+                assert reason_code in scheduled_block["reason_codes"]
+            blocks = client.get("/schedule-blocks").json()
             assert len(blocks) == expected_block["count"]
             assert expected_block["title_contains"] in blocks[0]["title"]
             refreshed = client.get(f"/work-items/{work_item['id']}").json()
             assert refreshed["status"] == case["expected"]["work_item"]["status"]
+            assert refreshed["kind"] == case["expected"]["work_item"]["kind"]
         elif action["type"] == "schedule_should_fail":
             assert work_item is not None
             error_response = client.post(f"/work-items/{work_item['id']}/schedule-options")
@@ -151,6 +167,7 @@ def run_manual_work_item_case(client: TestClient, case: dict) -> None:
             if "work_item" in case["expected"]:
                 refreshed = client.get(f"/work-items/{work_item['id']}").json()
                 assert refreshed["status"] == case["expected"]["work_item"]["status"]
+                assert refreshed["kind"] == case["expected"]["work_item"]["kind"]
         elif action["type"] == "ignore":
             assert draft is not None
             ignore_response = client.post(f"/drafts/{draft['draft_id']}/ignore")
@@ -526,3 +543,46 @@ def assert_log_stages(client: TestClient, expected_stages: list[str]) -> None:
     stages = {event["stage"] for event in logs}
     for expected_stage in expected_stages:
         assert expected_stage in stages
+
+
+def assert_expected_canonical_input(
+    client: TestClient, input_id: str, expected_input: dict | None
+) -> None:
+    if not expected_input:
+        return
+    input_row = client.get(f"/inputs/{input_id}").json()
+    if "connector_id" in expected_input:
+        assert input_row["source"]["connector_id"] == expected_input["connector_id"]
+    if "source_label" in expected_input:
+        assert input_row["traceability"]["source_label"] == expected_input["source_label"]
+    if "traceability_level" in expected_input:
+        assert (
+            input_row["traceability"]["traceability_level"]
+            == expected_input["traceability_level"]
+        )
+    if "raw_snapshot_ref_prefix" in expected_input:
+        assert input_row["traceability"]["raw_snapshot_ref"].startswith(
+            expected_input["raw_snapshot_ref_prefix"]
+        )
+
+
+def assert_expected_work_item(
+    work_item: dict, expected_item: dict, *, input_id: str
+) -> None:
+    if "provenance_source" in expected_item:
+        assert work_item["provenance"]["source"] == expected_item["provenance_source"]
+    if expected_item.get("confirmed_at_present"):
+        assert work_item["provenance"]["confirmed_at"]
+    if expected_item.get("source_input_ids_match_input"):
+        assert work_item["provenance"]["source_input_ids"] == [input_id]
+    if "traceability_level" in expected_item:
+        assert (
+            work_item["traceability"]["traceability_level"]
+            == expected_item["traceability_level"]
+        )
+    if "traceability_language" in expected_item:
+        assert work_item["traceability"]["language"] == expected_item["traceability_language"]
+    if expected_item.get("start_at_present"):
+        assert work_item["start_at"] is not None
+    if expected_item.get("end_at_present"):
+        assert work_item["end_at"] is not None

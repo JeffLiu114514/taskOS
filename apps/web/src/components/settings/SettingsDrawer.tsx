@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type DataExportBundle, type HelpTooltipEntry, type LocalBackupRecord } from "../../api/client";
+import { getApiErrorMessage } from "../../api/errors";
 import { useI18n } from "../../i18n";
 import { formatDateTimeForLocale } from "../../i18n/format";
 import { HelpTooltip } from "../help/HelpTooltip";
@@ -80,7 +81,7 @@ export function SettingsDrawer({
     onError: (error) => {
       setSyncNotice({
         tone: "error",
-        message: error instanceof Error ? error.message : t("settings.exportFailed"),
+        message: getApiErrorMessage(error, t),
       });
     },
   });
@@ -93,7 +94,7 @@ export function SettingsDrawer({
     onError: (error) => {
       setSyncNotice({
         tone: "error",
-        message: error instanceof Error ? error.message : t("settings.backupFailed"),
+        message: getApiErrorMessage(error, t),
       });
     },
   });
@@ -111,7 +112,7 @@ export function SettingsDrawer({
     onError: (error) => {
       setSyncNotice({
         tone: "error",
-        message: error instanceof Error ? error.message : t("settings.importFailed"),
+        message: getApiErrorMessage(error, t),
       });
     },
   });
@@ -128,7 +129,7 @@ export function SettingsDrawer({
     onError: (error) => {
       setSyncNotice({
         tone: "error",
-        message: error instanceof Error ? error.message : t("settings.restoreFailed"),
+        message: getApiErrorMessage(error, t),
       });
     },
   });

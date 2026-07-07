@@ -297,7 +297,21 @@
     "scheduleDeadlinePassed": "No schedule option is available because the deadline has already passed.",
     "scheduleNoSlotBeforeDeadline": "No schedule option is available within working hours before the deadline.",
     "scheduleAllSlotsConflicted": "No schedule option is available because every working-hour slot in the next 7 days is already occupied.",
-    "scheduleNoFreeSlotNextSevenDays": "No schedule option is available in the next 7 days within the configured working hours."
+    "scheduleNoFreeSlotNextSevenDays": "No schedule option is available in the next 7 days within the configured working hours.",
+    "connectorOauthNotConfigured": "OAuth connection is not configured yet.",
+    "connectorDisabled": "This connector is disabled. Enable it before syncing.",
+    "noGmailLabelsSelected": "Select at least one Gmail label before syncing.",
+    "noGoogleCalendarSourcesSelected": "Select at least one Google Calendar source before importing.",
+    "googleCalendarNotConnected": "Google Calendar is not connected yet.",
+    "invalidPollingInterval": "Polling interval must be between 1 and 1,440 minutes.",
+    "noDraftGenerated": "No draft was generated for this input.",
+    "unknownSetting": "That setting key is not recognized.",
+    "backupNotFound": "The requested local backup was not found.",
+    "invalidBackupId": "That backup ID is invalid.",
+    "unknownConnectorInstance": "That connector instance could not be found.",
+    "ollamaUnavailablePrefix": "Unable to reach Ollama at",
+    "googleCalendarPublishFailed": "Publishing to Google Calendar failed.",
+    "googleCalendarUnpublishFailed": "Removing the published Google Calendar state failed."
   },
   "reasonCodes": {
     "labels": {

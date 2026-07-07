@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { api } from "../../api/client";
+import { getApiErrorMessage } from "../../api/errors";
 import { useI18n } from "../../i18n";
 
 export function ManualCaptureModal({
@@ -63,14 +64,14 @@ export function ManualCaptureModal({
           </button>
         </div>
         <label className="field">
-          <span>Raw text</span>
+          <span>{t("inbox.rawText")}</span>
           <textarea rows={8} value={rawText} onChange={(event) => setRawText(event.target.value)} />
         </label>
         <label className="field">
-          <span>Source label</span>
+          <span>{t("inbox.sourceLabel")}</span>
           <input value={sourceLabel} onChange={(event) => setSourceLabel(event.target.value)} />
         </label>
-        {mutation.error ? <p className="error-text">{mutation.error.message}</p> : null}
+        {mutation.error ? <p className="error-text">{getApiErrorMessage(mutation.error, t)}</p> : null}
         <button
           type="button"
           className="primary-button"

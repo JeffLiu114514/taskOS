@@ -74,6 +74,12 @@ def build_cases() -> dict:
                     {"type": "schedule_first_option"},
                 ],
                 "expected": {
+                    "canonical_input": {
+                        "connector_id": "manual",
+                        "source_label": "Generated Task Set",
+                        "traceability_level": "text_only",
+                        "raw_snapshot_ref_prefix": "manual/",
+                    },
                     "draft": {
                         "candidate_kind": "task",
                         "title_contains": "Prepare client proposal",
@@ -84,10 +90,22 @@ def build_cases() -> dict:
                         "status_after_confirm": "backlog",
                         "status": "scheduled",
                         "title_contains": "Prepare client proposal",
+                        "provenance_source": "draft_confirm",
+                        "confirmed_at_present": True,
+                        "source_input_ids_match_input": True,
+                        "traceability_level": "text_only",
+                        "traceability_language": "en-US",
                     },
                     "schedule_block": {
                         "count": 1,
                         "title_contains": "Prepare client proposal",
+                        "references_confirmed_work_item": True,
+                        "payload_parent_kind": "task",
+                        "reason_codes_contains": [
+                            "no_conflict",
+                            "within_working_hours",
+                            "before_deadline",
+                        ],
                     },
                     "logs": {
                         "stages": [
@@ -123,6 +141,13 @@ def build_cases() -> dict:
                         "kind": "event",
                         "status": "ready",
                         "title_contains": "开会",
+                        "provenance_source": "draft_confirm",
+                        "confirmed_at_present": True,
+                        "source_input_ids_match_input": True,
+                        "traceability_level": "text_only",
+                        "traceability_language": "zh-CN",
+                        "start_at_present": True,
+                        "end_at_present": True,
                     },
                     "schedule_error": {
                         "status_code": 400,

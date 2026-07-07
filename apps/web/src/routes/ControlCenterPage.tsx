@@ -7,6 +7,7 @@ import {
   type GoogleCalendarOAuthSessionStatus,
   type HelpTooltipEntry,
 } from "../api/client";
+import { getApiErrorMessage } from "../api/errors";
 import { useI18n } from "../i18n";
 import { formatDateTimeForLocale } from "../i18n/format";
 import { HelpTooltip } from "../components/help/HelpTooltip";
@@ -213,7 +214,9 @@ export function ControlCenterPage() {
                               <strong>{instance.account_label}</strong>
                               <span className="muted-text">{formatAuthState(authState.status, t)}</span>
                               {authState.accountEmail ? <span className="muted-text">{authState.accountEmail}</span> : null}
-                              {instance.last_error ? <span className="error-text">{instance.last_error}</span> : null}
+                              {instance.last_error ? (
+                                <span className="error-text">{getApiErrorMessage(instance.last_error, t)}</span>
+                              ) : null}
                             </div>
                             <label className="toggle-row toggle-inline">
                               <span>{t("controlCenter.enabledLabel")}</span>
@@ -423,7 +426,9 @@ export function ControlCenterPage() {
               tooltip={tooltips["models.ollama_base_url"]}
               onSave={(value) => settingMutation.mutate({ key: "models.ollama_base_url", value })}
             />
-            {modelStatusQuery.data?.ollama?.error ? <p className="error-text">{modelStatusQuery.data.ollama.error}</p> : null}
+            {modelStatusQuery.data?.ollama?.error ? (
+              <p className="error-text">{getApiErrorMessage(modelStatusQuery.data.ollama.error, t)}</p>
+            ) : null}
             <div className="source-meta">
               <div>
                 <span className="muted-text">{t("controlCenter.ollamaModels")}</span>
@@ -594,7 +599,7 @@ function SourceDetailPanel({
               ? t("controlCenter.localStubConnectedNote")
               : t("controlCenter.localStubDisconnectedNote")}
       </p>
-      {instance.last_error ? <p className="error-text">{instance.last_error}</p> : null}
+      {instance.last_error ? <p className="error-text">{getApiErrorMessage(instance.last_error, t)}</p> : null}
       {isGmail && sourcePrefix ? (
         <GmailOAuthPanel
           sourcePrefix={sourcePrefix}
@@ -792,8 +797,7 @@ function GmailOAuthPanel({
   }, [queryClient, sessionStatusQuery.data?.status]);
 
   const session = sessionStatusQuery.data ?? sessionSnapshot;
-  const sessionError =
-    startMutation.error instanceof Error ? startMutation.error.message : null;
+  const sessionError = startMutation.error ? getApiErrorMessage(startMutation.error, t) : null;
 
   return (
     <div className="settings-action-card gmail-oauth-card">
@@ -838,7 +842,7 @@ function GmailOAuthPanel({
         </label>
       </div>
       {sessionError ? <p className="error-text">{sessionError}</p> : null}
-      {session?.error_message ? <p className="error-text">{session.error_message}</p> : null}
+      {session?.error_message ? <p className="error-text">{getApiErrorMessage(session.error_message, t)}</p> : null}
       <div className="button-row">
         <button
           type="button"
@@ -962,7 +966,7 @@ function GoogleCalendarOAuthPanel({
   }, [queryClient, sessionStatusQuery.data?.status]);
 
   const session = sessionStatusQuery.data ?? sessionSnapshot;
-  const sessionError = startMutation.error instanceof Error ? startMutation.error.message : null;
+  const sessionError = startMutation.error ? getApiErrorMessage(startMutation.error, t) : null;
 
   return (
     <div className="settings-action-card gmail-oauth-card google-calendar-oauth-card">
@@ -1007,7 +1011,7 @@ function GoogleCalendarOAuthPanel({
         </label>
       </div>
       {sessionError ? <p className="error-text">{sessionError}</p> : null}
-      {session?.error_message ? <p className="error-text">{session.error_message}</p> : null}
+      {session?.error_message ? <p className="error-text">{getApiErrorMessage(session.error_message, t)}</p> : null}
       <div className="button-row">
         <button
           type="button"

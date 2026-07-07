@@ -297,7 +297,21 @@
     "scheduleDeadlinePassed": "无法安排：这个任务的截止时间已过。",
     "scheduleNoSlotBeforeDeadline": "无法安排：截止时间前的工作时间内没有可用时段。",
     "scheduleAllSlotsConflicted": "无法安排：未来 7 天内的工作时间段都已被占用。",
-    "scheduleNoFreeSlotNextSevenDays": "无法安排：未来 7 天内没有可用的工作时间段。"
+    "scheduleNoFreeSlotNextSevenDays": "无法安排：未来 7 天内没有可用的工作时间段。",
+    "connectorOauthNotConfigured": "OAuth 连接尚未配置。",
+    "connectorDisabled": "这个连接器当前已停用。请先启用再同步。",
+    "noGmailLabelsSelected": "同步前请至少选择一个 Gmail 标签。",
+    "noGoogleCalendarSourcesSelected": "导入前请至少选择一个 Google Calendar 来源。",
+    "googleCalendarNotConnected": "Google Calendar 尚未连接。",
+    "invalidPollingInterval": "轮询间隔必须在 1 到 1440 分钟之间。",
+    "noDraftGenerated": "这条输入还没有生成草稿。",
+    "unknownSetting": "这个设置项不存在。",
+    "backupNotFound": "没有找到请求的本地备份。",
+    "invalidBackupId": "这个备份 ID 无效。",
+    "unknownConnectorInstance": "没有找到这个连接器实例。",
+    "ollamaUnavailablePrefix": "无法连接到 Ollama：",
+    "googleCalendarPublishFailed": "发布到 Google Calendar 失败。",
+    "googleCalendarUnpublishFailed": "移除 Google Calendar 已发布状态失败。"
   },
   "reasonCodes": {
     "labels": {

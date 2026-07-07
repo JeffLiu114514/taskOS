@@ -29,8 +29,11 @@ test("manual capture reaches inbox and confirms into calendar", async ({ page })
   const messageTitle = "Jeff smoke task";
   await page.goto("/calendar");
   await page.getByRole("button", { name: "捕获" }).click();
-  await page.locator(".overlay-card textarea").fill(`${messageTitle} 请周五前完成，预计需要一小时。`);
-  await page.locator(".overlay-card").getByRole("button", { name: "捕获" }).click();
+  const captureOverlay = page.locator(".overlay-card").filter({ hasText: "原始文本" }).first();
+  await expect(captureOverlay).toContainText("原始文本");
+  await expect(captureOverlay).toContainText("来源标签");
+  await captureOverlay.locator("textarea").fill(`${messageTitle} 请周五前完成，预计需要一小时。`);
+  await captureOverlay.getByRole("button", { name: "捕获" }).click();
 
   await page.waitForURL("**/inbox");
   const draftButton = page.locator("button").filter({ hasText: messageTitle }).first();
@@ -375,7 +378,7 @@ test("control center connector instances expose enable and sync status", async (
     await enabledToggle.click();
     await expect(enabledToggle).toBeChecked();
     await gmailCard.getByRole("button", { name: "立即同步" }).click();
-    await expect(gmailCard).toContainText("OAuth connection not configured yet.");
+    await expect(gmailCard).toContainText("OAuth 连接尚未配置。");
     await expect(gmailCard).toContainText("邮件");
     await expect(gmailCard).toContainText("错误");
   } finally {
@@ -702,7 +705,7 @@ test("control center models surface manual stage settings and ollama health", as
     await page.getByRole("button", { name: "检查连接" }).click();
     const ollamaCard = page.locator(".source-card").filter({ hasText: "Ollama 状态" }).first();
     await expect(ollamaCard).toContainText("不可用");
-    await expect(ollamaCard).toContainText("Unable to reach Ollama");
+    await expect(ollamaCard).toContainText("无法连接到 Ollama：");
     await expect(ollamaCard).toContainText("http://127.0.0.1:11434");
   } finally {
     await request.patch(`${API_BASE}/settings/models.provider_backend`, {
