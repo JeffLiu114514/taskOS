@@ -2,7 +2,12 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { api, type ConnectorManifest, type LogFilters } from "../../api/client";
-import { formatLogSeverityLabel } from "../../i18n/domainLabels";
+import {
+  KNOWN_LOG_STAGES,
+  formatConnectorDisplayName,
+  formatLogSeverityLabel,
+  formatLogStageLabel,
+} from "../../i18n/domainLabels";
 import { useI18n } from "../../i18n";
 import { formatDateTimeForLocale } from "../../i18n/format";
 
@@ -49,6 +54,9 @@ export function LogsDrawer({
 
   const logs = logsQuery.data ?? [];
   const manifests = manifestsQuery.data ?? [];
+  const stageOptions = Array.from(new Set([...KNOWN_LOG_STAGES, ...logs.map((event) => event.stage)])).sort((left, right) =>
+    formatLogStageLabel(t, left).localeCompare(formatLogStageLabel(t, right), locale),
+  );
   const expandFirstResult = Boolean(severity || stage || connectorId || relatedId || since || until);
 
   return (
@@ -82,7 +90,14 @@ export function LogsDrawer({
           </label>
           <label className="field compact-field">
             <span>{t("logs.stage")}</span>
-            <input aria-label={t("logs.stage")} value={stage} onChange={(event) => setStage(event.target.value)} />
+            <select aria-label={t("logs.stage")} value={stage} onChange={(event) => setStage(event.target.value)}>
+              <option value="">{t("logs.all")}</option>
+              {stageOptions.map((stageOption) => (
+                <option key={stageOption} value={stageOption}>
+                  {formatLogStageLabel(t, stageOption)}
+                </option>
+              ))}
+            </select>
           </label>
           <label className="field compact-field">
             <span>{t("logs.sourceConnector")}</span>
@@ -94,7 +109,7 @@ export function LogsDrawer({
               <option value="">{t("logs.all")}</option>
               {manifests.map((manifest) => (
                 <option key={manifest.connector_id} value={manifest.connector_id}>
-                  {manifest.display_name}
+                  {formatConnectorDisplayName(t, manifest.connector_id, manifest.display_name)}
                 </option>
               ))}
             </select>
@@ -133,13 +148,13 @@ export function LogsDrawer({
           <div className="panel log-state-card">{t("logs.noResults")}</div>
         ) : null}
         {logs.map((event, index) => {
-          const connectorLabel = resolveConnectorLabel(event, manifests);
+          const connectorLabel = resolveConnectorLabel(event, manifests, t);
           const relatedEntries = Object.entries(event.related_ids).filter(([, value]) => Boolean(value));
           return (
             <details key={event.id} className="panel compact-stack log-record" open={expandFirstResult && index === 0}>
               <summary className="log-summary">
                 <span className="compact-stack">
-                  <strong>{event.stage}</strong>
+                  <strong>{formatLogStageLabel(t, event.stage)}</strong>
                   <span>{event.message}</span>
                 </span>
                 <span className="inline-tags">
@@ -252,12 +267,20 @@ function toApiDateTime(value: string): string | undefined {
   return parsed.toISOString();
 }
 
-function resolveConnectorLabel(event: LogRecord, manifests: ConnectorManifest[]): string | null {
+function resolveConnectorLabel(
+  event: LogRecord,
+  manifests: ConnectorManifest[],
+  t?: (key: string) => string,
+): string | null {
   const connectorId = extractConnectorId(event);
   if (!connectorId) {
     return null;
   }
-  return manifests.find((manifest) => manifest.connector_id === connectorId)?.display_name ?? connectorId;
+  const manifest = manifests.find((item) => item.connector_id === connectorId);
+  if (!manifest) {
+    return connectorId;
+  }
+  return t ? formatConnectorDisplayName(t, manifest.connector_id, manifest.display_name) : manifest.display_name;
 }
 
 function extractConnectorId(event: LogRecord): string | null {

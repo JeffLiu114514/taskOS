@@ -106,7 +106,6 @@ export function ManualBookDrawer({
                   className={`manual-result-button${selected ? " selected" : ""}`}
                   onClick={() => setSelectedId(entry.id)}
                 >
-                  <span className="manual-entry-id">{entry.id}</span>
                   <strong>{localizeText(entry.title, locale)}</strong>
                   <span className="muted-text">{localizeText(entry.summary, locale)}</span>
                   {entry.settings_paths.length ? (
@@ -128,7 +127,6 @@ export function ManualBookDrawer({
           {selectedEntry ? (
             <>
               <div className="compact-stack detail-header-copy">
-                <span className="manual-entry-id">{selectedEntry.id}</span>
                 <h3>{localizeText(selectedEntry.title, locale)}</h3>
                 <p>{localizeText(selectedEntry.summary, locale)}</p>
               </div>

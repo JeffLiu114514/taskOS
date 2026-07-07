@@ -264,13 +264,21 @@ test("control center source detail panel manages placeholder gmail connection", 
     await expect(detail).toContainText("local-placeholder@gmail.local");
     await expect(detail).toContainText("用于可重复测试和离线演练");
     await expect(detail).toContainText("不会访问真实外部数据");
+    await expect(detail).not.toContainText("sources.gmail.personal.include_labels");
+    await expect(detail).not.toContainText("gmail:personal.polling_interval_min");
 
     const includeLabelsRow = detail.locator(".setting-row").filter({ hasText: "包含标签" }).first();
     await includeLabelsRow.getByRole("textbox", { name: "包含标签" }).fill("INBOX, STARRED");
     await includeLabelsRow.getByRole("button", { name: "保存" }).click();
 
-    const includeLabelsResponse = await request.get(`${API_BASE}/settings/sources.gmail.personal.include_labels`);
-    expect((await includeLabelsResponse.json()).value_json).toEqual(["INBOX", "STARRED"]);
+    await expect
+      .poll(async () => {
+        const includeLabelsResponse = await request.get(
+          `${API_BASE}/settings/sources.gmail.personal.include_labels`,
+        );
+        return (await includeLabelsResponse.json()).value_json;
+      })
+      .toEqual(["INBOX", "STARRED"]);
 
     await detail.getByRole("button", { name: "断开连接" }).click();
     await expect(detail).toContainText("未连接");
@@ -387,17 +395,25 @@ test("google calendar source detail uses available calendars for selection", asy
     await expect(readCalendarsRow.getByRole("checkbox", { name: /Alpha/ })).toBeChecked();
     await readCalendarsRow.getByRole("checkbox", { name: /Team/ }).check();
 
-    const readCalendarsResponse = await request.get(
-      `${API_BASE}/settings/sources.google_calendar.primary.read_calendars`,
-    );
-    expect((await readCalendarsResponse.json()).value_json).toEqual(["alpha", "team@group.calendar.google.com"]);
+    await expect
+      .poll(async () => {
+        const readCalendarsResponse = await request.get(
+          `${API_BASE}/settings/sources.google_calendar.primary.read_calendars`,
+        );
+        return (await readCalendarsResponse.json()).value_json;
+      })
+      .toEqual(["alpha", "team@group.calendar.google.com"]);
 
     await detail.getByRole("combobox", { name: "默认写入日历" }).selectOption("owner@example.com");
 
-    const defaultWriteResponse = await request.get(
-      `${API_BASE}/settings/sources.google_calendar.primary.default_write_calendar`,
-    );
-    expect((await defaultWriteResponse.json()).value_json).toBe("owner@example.com");
+    await expect
+      .poll(async () => {
+        const defaultWriteResponse = await request.get(
+          `${API_BASE}/settings/sources.google_calendar.primary.default_write_calendar`,
+        );
+        return (await defaultWriteResponse.json()).value_json;
+      })
+      .toBe("owner@example.com");
   } finally {
     await request.patch(`${API_BASE}/settings/sources.google_calendar.primary.available_calendars`, {
       data: { value_json: [] },
@@ -719,11 +735,13 @@ test("logs drawer filters connector errors and opens related items", async ({ pa
     await page.goto("/calendar");
     await page.getByRole("button", { name: "日志" }).click();
     await page.getByLabel("来源连接器").selectOption("gmail");
-    await expect(page.locator(".drawer-wide")).toContainText("connector_polling_failed");
+    await expect(page.locator(".drawer-wide")).toContainText("来源同步失败");
+    await expect(page.locator(".drawer-wide")).not.toContainText("connector_polling_failed");
 
     await page.getByLabel("来源连接器").selectOption("");
     await page.getByLabel("关联对象 ID").fill(workItem.id);
-    await expect(page.locator(".drawer-wide")).toContainText("draft_confirmed");
+    await expect(page.locator(".drawer-wide")).toContainText("草稿已确认");
+    await expect(page.locator(".drawer-wide")).not.toContainText("draft_confirmed");
 
     await page.getByRole("button", { name: "打开事项" }).first().click();
     await expect(page).toHaveURL(new RegExp(`/calendar\\?workItemId=${workItem.id}`));
@@ -750,6 +768,7 @@ test("control center models surface manual stage settings and ollama health", as
     await page.getByRole("button", { name: "模型" }).click();
     await expect(page.getByText("手动阶段模型")).toBeVisible();
     await expect(page.locator(".model-stage-grid").getByText("工作项抽取")).toBeVisible();
+    await expect(page.locator(".source-card").filter({ hasText: "实际路由" }).first()).not.toContainText("candidate_detection");
     await page.getByRole("button", { name: "检查连接" }).click();
     const ollamaCard = page.locator(".source-card").filter({ hasText: "Ollama 状态" }).first();
     await expect(ollamaCard).toContainText("不可用");

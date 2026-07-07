@@ -35,6 +35,47 @@ const LOG_SEVERITY_KEYS: Record<string, string> = {
   error: "logs.levelError",
 };
 
+const LOG_STAGE_KEYS: Record<string, string> = {
+  canonical_input_created: "logs.stageCanonicalInputCreated",
+  analyze: "logs.stageAnalyze",
+  analyze_failed: "logs.stageAnalyzeFailed",
+  draft_created: "logs.stageDraftCreated",
+  draft_confirmed: "logs.stageDraftConfirmed",
+  draft_ignored: "logs.stageDraftIgnored",
+  work_item_created: "logs.stageWorkItemCreated",
+  schedule_options_unavailable: "logs.stageScheduleOptionsUnavailable",
+  schedule_created: "logs.stageScheduleCreated",
+  schedule_removed: "logs.stageScheduleRemoved",
+  calendar_publish_succeeded: "logs.stageCalendarPublishSucceeded",
+  calendar_publish_removed: "logs.stageCalendarPublishRemoved",
+  preference_chat: "logs.stagePreferenceChat",
+  connector_auth_started: "logs.stageConnectorAuthStarted",
+  connector_auth_connected: "logs.stageConnectorAuthConnected",
+  connector_auth_disconnected: "logs.stageConnectorAuthDisconnected",
+  connector_polling_started: "logs.stageConnectorPollingStarted",
+  connector_polling_completed: "logs.stageConnectorPollingCompleted",
+  connector_polling_failed: "logs.stageConnectorPollingFailed",
+  gmail_input_upserted: "logs.stageGmailInputUpserted",
+  gmail_draft_upserted: "logs.stageGmailDraftUpserted",
+  calendar_import_upserted: "logs.stageCalendarImportUpserted",
+  calendar_draft_upserted: "logs.stageCalendarDraftUpserted",
+  dev_test: "logs.stageDevTest",
+};
+
+const CONNECTOR_DISPLAY_KEYS: Record<string, string> = {
+  manual: "controlCenter.connectorManualSource",
+  gmail: "controlCenter.connectorGmail",
+  google_calendar: "controlCenter.connectorGoogleCalendar",
+};
+
+const CONNECTOR_ACCOUNT_LABEL_KEYS: Record<string, string> = {
+  "Manual Source": "controlCenter.accountManualSource",
+  "Personal Gmail": "controlCenter.accountPersonalGmail",
+  "Primary Calendar": "controlCenter.accountPrimaryCalendar",
+};
+
+export const KNOWN_LOG_STAGES = Object.keys(LOG_STAGE_KEYS);
+
 export function formatDraftKindLabel(t: Translate, kind: string): string {
   return translateFromMap(t, DRAFT_KIND_KEYS, kind);
 }
@@ -53,6 +94,20 @@ export function formatRuleKindLabel(t: Translate, kind: string): string {
 
 export function formatLogSeverityLabel(t: Translate, severity: string): string {
   return translateFromMap(t, LOG_SEVERITY_KEYS, severity);
+}
+
+export function formatLogStageLabel(t: Translate, stage: string): string {
+  return translateFromMap(t, LOG_STAGE_KEYS, stage);
+}
+
+export function formatConnectorDisplayName(t: Translate, connectorId: string, fallback: string): string {
+  const key = CONNECTOR_DISPLAY_KEYS[connectorId];
+  return key ? t(key) : fallback;
+}
+
+export function formatConnectorAccountLabel(t: Translate, fallback: string): string {
+  const key = CONNECTOR_ACCOUNT_LABEL_KEYS[fallback];
+  return key ? t(key) : fallback;
 }
 
 function translateFromMap(t: Translate, mapping: Record<string, string>, value: string): string {

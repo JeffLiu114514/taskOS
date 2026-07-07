@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   api,
@@ -8,7 +8,11 @@ import {
   type HelpTooltipEntry,
 } from "../api/client";
 import { getApiErrorMessage } from "../api/errors";
-import { formatRuleKindLabel } from "../i18n/domainLabels";
+import {
+  formatConnectorAccountLabel,
+  formatConnectorDisplayName,
+  formatRuleKindLabel,
+} from "../i18n/domainLabels";
 import { useI18n } from "../i18n";
 import { formatDateTimeForLocale } from "../i18n/format";
 import { HelpTooltip } from "../components/help/HelpTooltip";
@@ -56,34 +60,6 @@ export function ControlCenterPage() {
   });
   const settingMutation = useMutation({
     mutationFn: ({ key, value }: { key: string; value: unknown }) => api.patchSetting(key, value),
-    onMutate: async ({ key, value }) => {
-      await queryClient.cancelQueries({ queryKey: ["settings"] });
-      const previousSettings = queryClient.getQueryData<
-        Array<{ key: string; value_json: unknown; updated_at: string }>
-      >(["settings"]);
-      queryClient.setQueryData(
-        ["settings"],
-        (current: Array<{ key: string; value_json: unknown; updated_at: string }> | undefined) => {
-          const updatedAt = new Date().toISOString();
-          if (!current?.length) {
-            return [{ key, value_json: value, updated_at: updatedAt }];
-          }
-          const exists = current.some((item) => item.key === key);
-          if (!exists) {
-            return [...current, { key, value_json: value, updated_at: updatedAt }];
-          }
-          return current.map((item) =>
-            item.key === key ? { ...item, value_json: value, updated_at: updatedAt } : item,
-          );
-        },
-      );
-      return { previousSettings };
-    },
-    onError: (_error, _variables, context) => {
-      if (context?.previousSettings) {
-        queryClient.setQueryData(["settings"], context.previousSettings);
-      }
-    },
     onSuccess: async (updated) => {
       queryClient.setQueryData(
         ["settings"],
@@ -187,7 +163,7 @@ export function ControlCenterPage() {
                     <div className="source-header">
                       <div className="compact-stack">
                         <div className="inline-tags">
-                          <strong>{manifest.display_name}</strong>
+                          <strong>{formatConnectorDisplayName(t, manifest.connector_id, manifest.display_name)}</strong>
                           <span className={`status-pill status-${statusValue}`}>{formatStatus(statusValue, t)}</span>
                         </div>
                         <span className="muted-text">{formatConnectorCategory(manifest.category, t)}</span>
@@ -212,7 +188,7 @@ export function ControlCenterPage() {
                         >
                           <div className="toggle-row">
                             <div className="compact-stack">
-                              <strong>{instance.account_label}</strong>
+                              <strong>{formatConnectorAccountLabel(t, instance.account_label)}</strong>
                               <span className="muted-text">{formatAuthState(authState.status, t)}</span>
                               {authState.accountEmail ? <span className="muted-text">{authState.accountEmail}</span> : null}
                               {instance.last_error ? (
@@ -396,7 +372,6 @@ export function ControlCenterPage() {
               <div key={item.stage} className="model-stage-row">
                 <div className="compact-stack">
                   <strong>{formatStageLabel(item.stage, t)}</strong>
-                  <span className="muted-text">{item.stage}</span>
                 </div>
                 <div className="compact-stack model-stage-meta">
                   <strong>{item.model_name}</strong>
@@ -476,7 +451,7 @@ function SourceDetailPanel({
   const sourcePrefix = getSourceSettingPrefix(instance.id);
   const rawRetention = Number(settingsMap.get("privacy.raw_snapshot_retention_days") ?? 30);
   const pollingValue = String(instance.polling_interval_min ?? 15);
-  const headerTitle = `${manifest.display_name} · ${instance.account_label}`;
+  const headerTitle = `${formatConnectorDisplayName(t, manifest.connector_id, manifest.display_name)} · ${formatConnectorAccountLabel(t, instance.account_label)}`;
   const isGmail = instance.connector_id === "gmail";
   const isGoogleCalendar = instance.connector_id === "google_calendar";
   const availableCalendars = sourcePrefix ? getAvailableCalendars(settingsMap, sourcePrefix) : [];
@@ -617,7 +592,6 @@ function SourceDetailPanel({
       ) : null}
       <SourceTextSettingRow
         label={t("controlCenter.pollingInterval")}
-        settingKey={`${instance.id}.polling_interval_min`}
         value={pollingValue}
         inputType="number"
         onSave={(value) => onSavePolling(Number(value))}
@@ -626,35 +600,30 @@ function SourceDetailPanel({
         <>
           <SourceTextSettingRow
             label={t("controlCenter.includeLabels")}
-            settingKey={`${sourcePrefix}.include_labels`}
             value={stringifyStringList(settingsMap.get(`${sourcePrefix}.include_labels`))}
             tooltip={tooltips[`${sourcePrefix}.include_labels`]}
             onSave={(value) => onSaveSetting(`${sourcePrefix}.include_labels`, parseCommaSeparatedList(value))}
           />
           <SourceTextSettingRow
             label={t("controlCenter.excludeLabels")}
-            settingKey={`${sourcePrefix}.exclude_labels`}
             value={stringifyStringList(settingsMap.get(`${sourcePrefix}.exclude_labels`))}
             tooltip={tooltips[`${sourcePrefix}.exclude_labels`]}
             onSave={(value) => onSaveSetting(`${sourcePrefix}.exclude_labels`, parseCommaSeparatedList(value))}
           />
           <SourceToggleSettingRow
             label={t("controlCenter.fetchThreadContext")}
-            settingKey={`${sourcePrefix}.fetch_thread_context`}
             checked={Boolean(settingsMap.get(`${sourcePrefix}.fetch_thread_context`) ?? true)}
             tooltip={tooltips[`${sourcePrefix}.fetch_thread_context`]}
             onToggle={(checked) => onSaveSetting(`${sourcePrefix}.fetch_thread_context`, checked)}
           />
           <SourceToggleSettingRow
             label={t("controlCenter.sourceAutoDrafts")}
-            settingKey={`${sourcePrefix}.auto_generate_drafts`}
             checked={Boolean(settingsMap.get(`${sourcePrefix}.auto_generate_drafts`) ?? true)}
             tooltip={tooltips[`${sourcePrefix}.auto_generate_drafts`]}
             onToggle={(checked) => onSaveSetting(`${sourcePrefix}.auto_generate_drafts`, checked)}
           />
           <SourceTextSettingRow
             label={t("settings.labels.rawSnapshotRetentionDays")}
-            settingKey="privacy.raw_snapshot_retention_days"
             value={String(rawRetention)}
             inputType="number"
             tooltip={tooltips["privacy.raw_snapshot_retention_days"]}
@@ -667,7 +636,6 @@ function SourceDetailPanel({
           {readCalendarOptions.length ? (
             <SourceChecklistSettingRow
               label={t("controlCenter.readCalendars")}
-              settingKey={`${sourcePrefix}.read_calendars`}
               options={readCalendarOptions}
               selectedIds={readCalendarIds}
               tooltip={tooltips[`${sourcePrefix}.read_calendars`]}
@@ -684,7 +652,6 @@ function SourceDetailPanel({
           ) : (
             <SourceTextSettingRow
               label={t("controlCenter.readCalendars")}
-              settingKey={`${sourcePrefix}.read_calendars`}
               value={stringifyStringList(settingsMap.get(`${sourcePrefix}.read_calendars`))}
               tooltip={tooltips[`${sourcePrefix}.read_calendars`]}
               onSave={(value) => onSaveSetting(`${sourcePrefix}.read_calendars`, parseCommaSeparatedList(value))}
@@ -693,7 +660,6 @@ function SourceDetailPanel({
           {writeCalendarOptions.length ? (
             <SourceSelectSettingRow
               label={t("controlCenter.defaultWriteCalendar")}
-              settingKey={`${sourcePrefix}.default_write_calendar`}
               value={defaultWriteCalendar}
               tooltip={tooltips[`${sourcePrefix}.default_write_calendar`]}
               options={writeCalendarOptions}
@@ -702,7 +668,6 @@ function SourceDetailPanel({
           ) : (
             <SourceTextSettingRow
               label={t("controlCenter.defaultWriteCalendar")}
-              settingKey={`${sourcePrefix}.default_write_calendar`}
               value={defaultWriteCalendar}
               tooltip={tooltips[`${sourcePrefix}.default_write_calendar`]}
               onSave={(value) => onSaveSetting(`${sourcePrefix}.default_write_calendar`, value)}
@@ -710,14 +675,12 @@ function SourceDetailPanel({
           )}
           <SourceToggleSettingRow
             label={t("settings.labels.autoImportCalendarItems")}
-            settingKey="calendar.auto_import_calendar_items"
             checked={Boolean(settingsMap.get("calendar.auto_import_calendar_items") ?? true)}
             tooltip={tooltips["calendar.auto_import_calendar_items"]}
             onToggle={(checked) => onSaveSetting("calendar.auto_import_calendar_items", checked)}
           />
           <SourceToggleSettingRow
             label={t("settings.labels.askBeforeCalendarPublish")}
-            settingKey="automation.ask_before_calendar_publish"
             checked={Boolean(settingsMap.get("automation.ask_before_calendar_publish") ?? true)}
             tooltip={tooltips["automation.ask_before_calendar_publish"]}
             onToggle={(checked) => onSaveSetting("automation.ask_before_calendar_publish", checked)}
@@ -1075,14 +1038,12 @@ function GoogleCalendarOAuthPanel({
 
 function SourceTextSettingRow({
   label,
-  settingKey,
   value,
   tooltip,
   inputType = "text",
   onSave,
 }: {
   label: string;
-  settingKey: string;
   value: string;
   tooltip?: HelpTooltipEntry;
   inputType?: "text" | "number";
@@ -1090,6 +1051,7 @@ function SourceTextSettingRow({
 }) {
   const { t } = useI18n();
   const [draft, setDraft] = useState(value);
+  const inputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     setDraft(value);
@@ -1102,12 +1064,21 @@ function SourceTextSettingRow({
           <span>{label}</span>
           {tooltip ? <HelpTooltip title={tooltip.title} body={tooltip.body} /> : null}
         </div>
-        <span className="setting-key">{settingKey}</span>
       </div>
       <div className="setting-action-stack">
         <div className="setting-action-row">
-          <input aria-label={label} type={inputType} value={draft} onChange={(event) => setDraft(event.target.value)} />
-          <button type="button" className="text-button" onClick={() => onSave(draft)}>
+          <input
+            ref={inputRef}
+            aria-label={label}
+            type={inputType}
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+          />
+          <button
+            type="button"
+            className="text-button"
+            onClick={() => onSave(inputRef.current?.value ?? draft)}
+          >
             {t("actions.save")}
           </button>
         </div>
@@ -1118,13 +1089,11 @@ function SourceTextSettingRow({
 
 function SourceToggleSettingRow({
   label,
-  settingKey,
   checked,
   tooltip,
   onToggle,
 }: {
   label: string;
-  settingKey: string;
   checked: boolean;
   tooltip?: HelpTooltipEntry;
   onToggle: (checked: boolean) => void;
@@ -1137,7 +1106,6 @@ function SourceToggleSettingRow({
           <span>{label}</span>
           {tooltip ? <HelpTooltip title={tooltip.title} body={tooltip.body} /> : null}
         </div>
-        <span className="setting-key">{settingKey}</span>
       </div>
       <label className="setting-toggle">
         <span className="muted-text">{checked ? t("settings.enabled") : t("settings.disabled")}</span>
@@ -1149,14 +1117,12 @@ function SourceToggleSettingRow({
 
 function SourceSelectSettingRow({
   label,
-  settingKey,
   value,
   options,
   tooltip,
   onSave,
 }: {
   label: string;
-  settingKey: string;
   value: string;
   options: AvailableCalendarOption[];
   tooltip?: HelpTooltipEntry;
@@ -1169,7 +1135,6 @@ function SourceSelectSettingRow({
           <span>{label}</span>
           {tooltip ? <HelpTooltip title={tooltip.title} body={tooltip.body} /> : null}
         </div>
-        <span className="setting-key">{settingKey}</span>
       </div>
       <label className="field calendar-select-label">
         <select aria-label={label} value={value} onChange={(event) => onSave(event.target.value)}>
@@ -1186,14 +1151,12 @@ function SourceSelectSettingRow({
 
 function SourceChecklistSettingRow({
   label,
-  settingKey,
   options,
   selectedIds,
   tooltip,
   onToggle,
 }: {
   label: string;
-  settingKey: string;
   options: AvailableCalendarOption[];
   selectedIds: string[];
   tooltip?: HelpTooltipEntry;
@@ -1213,7 +1176,6 @@ function SourceChecklistSettingRow({
           <span>{label}</span>
           {tooltip ? <HelpTooltip title={tooltip.title} body={tooltip.body} /> : null}
         </div>
-        <span className="setting-key">{settingKey}</span>
       </div>
       <div className="setting-action-stack calendar-choice-list">
         {options.map((option) => {

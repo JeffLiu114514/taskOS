@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -12,11 +13,19 @@ from app.settings.defaults import DEFAULT_SETTINGS
 
 
 def ensure_default_settings(db: Session) -> None:
-    for key, value in DEFAULT_SETTINGS.items():
-        row = db.get(SettingModel, key)
-        if row is None:
-            db.add(SettingModel(key=key, value_json=value, updated_at=datetime.utcnow()))
-    db.commit()
+    payloads = [
+        {
+            "key": key,
+            "value_json": value,
+            "updated_at": datetime.utcnow(),
+        }
+        for key, value in DEFAULT_SETTINGS.items()
+    ]
+    if not payloads:
+        return
+    statement = sqlite_insert(SettingModel).values(payloads)
+    statement = statement.on_conflict_do_nothing(index_elements=["key"])
+    db.execute(statement)
 
 
 def list_settings(db: Session) -> list[SettingRecord]:
@@ -54,6 +63,7 @@ def get_setting_value(db: Session, key: str) -> object:
 def update_setting(db: Session, key: str, value: object) -> SettingRecord:
     if key not in DEFAULT_SETTINGS:
         raise TaskOSError(f"Unknown setting key: {key}", 404, "unknown_setting")
+    ensure_default_settings(db)
     row = db.get(SettingModel, key)
     if row is None:
         row = SettingModel(key=key, value_json=value, updated_at=datetime.utcnow())
