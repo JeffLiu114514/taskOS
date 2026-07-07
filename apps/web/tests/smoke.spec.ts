@@ -142,6 +142,26 @@ test("control center connector instances expose enable and sync status", async (
   }
 });
 
+test("inbox can open a captured input directly by query param", async ({ page, request }) => {
+  await request.patch(`${API_BASE}/settings/language.ui_language`, {
+    data: { value_json: "zh-CN" },
+  });
+  const inputResponse = await request.post(`${API_BASE}/inputs/manual`, {
+    data: {
+      raw_text: "Please review the vendor contract before Thursday.",
+      source_label: "Playwright Input Preview",
+      language: "en-US",
+    },
+  });
+  const input = await inputResponse.json();
+
+  await page.goto(`/inbox?inputId=${input.input_id}`);
+  await expect(page.getByText("已捕获输入")).toBeVisible();
+  await expect(page.getByText("Please review the vendor contract before Thursday.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "分析" })).toBeVisible();
+});
+
+
 test("logs drawer filters connector errors and opens related items", async ({ page, request }) => {
   await request.patch(`${API_BASE}/settings/language.ui_language`, {
     data: { value_json: "zh-CN" },
@@ -178,16 +198,15 @@ test("logs drawer filters connector errors and opens related items", async ({ pa
     await expect(page.locator(".drawer-wide")).toContainText("draft_confirmed");
 
     await page.getByRole("button", { name: "打开事项" }).first().click();
-    await expect(page.locator(".overlay-card")).toContainText("Launch checklist");
-    await page.locator(".overlay-card").getByRole("button", { name: "取消" }).click();
-    await expect(page.getByRole("button", { name: "导出调试包" })).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`/calendar\\?workItemId=${workItem.id}`));
+    await expect(page.locator(".drawer-right")).toContainText("Launch checklist");
+    await expect(page.getByRole("button", { name: "导出调试包" })).toHaveCount(0);
   } finally {
     await request.patch(`${API_BASE}/connectors/instances/gmail:personal`, {
       data: { enabled: false },
     });
   }
 });
-
 
 
 test("control center models surface manual stage settings and ollama health", async ({ page, request }) => {

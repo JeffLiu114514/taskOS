@@ -1,6 +1,7 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { ConfirmedWorkItem, ScheduleBlock } from "@taskos/shared-schemas";
+import { useSearchParams } from "react-router-dom";
 import { api } from "../api/client";
 import { WorkItemDrawer } from "../components/work-item/WorkItemDrawer";
 import { useI18n } from "../i18n";
@@ -26,8 +27,12 @@ function startOfWeek(date: Date) {
 export function CalendarPage() {
   const { t } = useI18n();
   const [selected, setSelected] = useState<SelectedState>(null);
+  const [searchParams, setSearchParams] = useSearchParams();
   const workItemsQuery = useQuery({ queryKey: ["work-items"], queryFn: api.getWorkItems });
   const scheduleBlocksQuery = useQuery({ queryKey: ["schedule-blocks"], queryFn: api.getScheduleBlocks });
+
+  const focusedWorkItemId = searchParams.get("workItemId");
+  const focusedScheduleBlockId = searchParams.get("scheduleBlockId");
 
   const week = useMemo(() => {
     const start = startOfWeek(new Date());
@@ -41,6 +46,24 @@ export function CalendarPage() {
   const workItems = workItemsQuery.data ?? [];
   const scheduleBlocks = scheduleBlocksQuery.data ?? [];
   const isLoading = workItemsQuery.isPending || scheduleBlocksQuery.isPending;
+
+  useEffect(() => {
+    if (focusedScheduleBlockId) {
+      const block = scheduleBlocks.find((item) => item.id === focusedScheduleBlockId);
+      if (block && (selected?.kind !== "schedule-block" || selected.block.id !== block.id)) {
+        const parent = workItems.find((item) => item.id === block.work_item_id);
+        setSelected({ kind: "schedule-block", block, parent });
+      }
+      return;
+    }
+
+    if (focusedWorkItemId) {
+      const item = workItems.find((candidate) => candidate.id === focusedWorkItemId);
+      if (item && (selected?.kind !== "work-item" || selected.item.id !== item.id)) {
+        setSelected({ kind: "work-item", item });
+      }
+    }
+  }, [focusedScheduleBlockId, focusedWorkItemId, scheduleBlocks, selected, workItems]);
 
   const unscheduledTasks = workItems.filter(
     (item) => item.kind === "task" && !item.deadline_at && item.status !== "scheduled",
@@ -154,9 +177,20 @@ export function CalendarPage() {
           </div>
         </main>
       </div>
-      <WorkItemDrawer selected={selected} onClose={() => setSelected(null)} />
+      <WorkItemDrawer selected={selected} onClose={closeSelected} />
     </>
   );
+
+  function closeSelected() {
+    setSelected(null);
+    if (!focusedWorkItemId && !focusedScheduleBlockId) {
+      return;
+    }
+    const next = new URLSearchParams(searchParams);
+    next.delete("workItemId");
+    next.delete("scheduleBlockId");
+    setSearchParams(next, { replace: true });
+  }
 }
 
 function blockStyle(startAt: string, endAt: string) {

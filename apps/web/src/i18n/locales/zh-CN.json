@@ -24,7 +24,8 @@
     "confirmTask": "确认成任务",
     "confirmEvent": "确认成事件",
     "confirmAndSchedule": "确认并安排",
-    "syncNow": "立即同步"
+    "syncNow": "立即同步",
+    "analyze": "分析"
   },
   "calendar": {
     "unscheduled": "未安排",
@@ -46,7 +47,11 @@
     "deadlineStart": "截止 / 开始",
     "duration": "时长（分钟）",
     "evidence": "证据",
-    "source": "来源"
+    "source": "来源",
+    "inputPreview": "已捕获输入",
+    "rawText": "原始文本",
+    "traceability": "可追溯信息",
+    "noDraftForInput": "这条输入还没有被分析成草稿。"
   },
   "controlCenter": {
     "title": "控制中心",

@@ -24,7 +24,8 @@
     "confirmTask": "Confirm as Task",
     "confirmEvent": "Confirm as Event",
     "confirmAndSchedule": "Confirm & Schedule",
-    "syncNow": "Sync now"
+    "syncNow": "Sync now",
+    "analyze": "Analyze"
   },
   "calendar": {
     "unscheduled": "Unscheduled",
@@ -46,7 +47,11 @@
     "deadlineStart": "Deadline / Start",
     "duration": "Duration (min)",
     "evidence": "Evidence",
-    "source": "Source"
+    "source": "Source",
+    "inputPreview": "Captured Input",
+    "rawText": "Raw Text",
+    "traceability": "Traceability",
+    "noDraftForInput": "This input has not been analyzed into a draft yet."
   },
   "controlCenter": {
     "title": "Control Center",
