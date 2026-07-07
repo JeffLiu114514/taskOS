@@ -778,6 +778,12 @@ pre {
     align-items: stretch;
   }
 
+  .setting-action-row input,
+  .setting-action-row select,
+  .setting-action-row textarea {
+    flex: 1 1 auto;
+  }
+
   .settings-backup-row {
     grid-template-columns: 1fr;
   }
