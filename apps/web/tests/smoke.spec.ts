@@ -142,6 +142,103 @@ test("control center connector instances expose enable and sync status", async (
   }
 });
 
+test("google calendar sync imports a locked event into calendar when auto import is on", async ({ page, request }) => {
+  const calendarId = `Alpha${Date.now() % 100000}`;
+  const expectedTitle = `${calendarId} sync review`;
+
+  await request.patch(`${API_BASE}/settings/language.ui_language`, {
+    data: { value_json: "zh-CN" },
+  });
+  await request.patch(`${API_BASE}/settings/calendar.auto_import_calendar_items`, {
+    data: { value_json: true },
+  });
+  await request.patch(`${API_BASE}/settings/sources.google_calendar.primary.read_calendars`, {
+    data: { value_json: [calendarId] },
+  });
+  await request.post(`${API_BASE}/connectors/google-calendar/connect`);
+
+  try {
+    await page.goto("/control-center");
+    const calendarCard = page.locator(".source-card").filter({ hasText: "Google Calendar" }).first();
+    await calendarCard.getByRole("button", { name: "立即同步" }).click();
+
+    await expect
+      .poll(async () => {
+        const response = await request.get(`${API_BASE}/work-items`);
+        const items = await response.json();
+        return items.some((item: { title: string; kind: string; locked: boolean }) => item.title === expectedTitle && item.kind === "event" && item.locked);
+      })
+      .toBeTruthy();
+
+    await page.goto("/calendar");
+    const eventButton = page.getByRole("button", { name: expectedTitle }).first();
+    await expect(eventButton).toBeVisible();
+    await eventButton.click();
+    const drawer = page.locator(".drawer-detail");
+    await expect(drawer).toContainText("已锁定");
+    await expect(drawer).toContainText(expectedTitle);
+  } finally {
+    try {
+      await request.patch(`${API_BASE}/settings/sources.google_calendar.primary.read_calendars`, {
+        data: { value_json: ["primary"] },
+      });
+      await request.patch(`${API_BASE}/settings/calendar.auto_import_calendar_items`, {
+        data: { value_json: true },
+      });
+      await request.post(`${API_BASE}/connectors/google-calendar/disconnect`);
+    } catch {}
+  }
+});
+
+
+test("google calendar sync sends imported events to inbox when auto import is off", async ({ page, request }) => {
+  const calendarId = `Beta${Date.now() % 100000}`;
+  const expectedTitle = `${calendarId} sync review`;
+
+  await request.patch(`${API_BASE}/settings/language.ui_language`, {
+    data: { value_json: "zh-CN" },
+  });
+  await request.patch(`${API_BASE}/settings/calendar.auto_import_calendar_items`, {
+    data: { value_json: false },
+  });
+  await request.patch(`${API_BASE}/settings/sources.google_calendar.primary.read_calendars`, {
+    data: { value_json: [calendarId] },
+  });
+  await request.post(`${API_BASE}/connectors/google-calendar/connect`);
+
+  try {
+    await page.goto("/control-center");
+    const calendarCard = page.locator(".source-card").filter({ hasText: "Google Calendar" }).first();
+    await calendarCard.getByRole("button", { name: "立即同步" }).click();
+
+    await expect
+      .poll(async () => {
+        const response = await request.get(`${API_BASE}/drafts?status=pending_review`);
+        const drafts = await response.json();
+        return drafts.some((draft: { title: { value: string } }) => draft.title.value === expectedTitle);
+      })
+      .toBeTruthy();
+
+    await page.goto("/inbox");
+    const draftButton = page.locator("button").filter({ hasText: expectedTitle }).first();
+    await expect(draftButton).toBeVisible();
+    await draftButton.click();
+    await expect(page.locator(".drawer-section").filter({ hasText: "来源标签" }).first()).toContainText(`Google Calendar / ${calendarId}`);
+    await expect(page.locator(".source-snapshot").first()).toContainText("imported from Google Calendar");
+  } finally {
+    try {
+      await request.patch(`${API_BASE}/settings/sources.google_calendar.primary.read_calendars`, {
+        data: { value_json: ["primary"] },
+      });
+      await request.patch(`${API_BASE}/settings/calendar.auto_import_calendar_items`, {
+        data: { value_json: true },
+      });
+      await request.post(`${API_BASE}/connectors/google-calendar/disconnect`);
+    } catch {}
+  }
+});
+
+
 test("inbox review surface shows source evidence and persists priority edits", async ({ page, request }) => {
   await request.patch(`${API_BASE}/settings/language.ui_language`, {
     data: { value_json: "zh-CN" },

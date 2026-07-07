@@ -187,6 +187,123 @@ def test_publish_and_unpublish_schedule_block_persist_stub_state() -> None:
     assert any(event["stage"] == "calendar_publish_removed" for event in logs)
 
 
+def test_google_calendar_sync_imports_locked_events_when_auto_import_is_on() -> None:
+    reset_db()
+    client = TestClient(app)
+
+    connect_response = client.post("/connectors/google-calendar/connect")
+    assert connect_response.status_code == 200
+    client.patch(
+        "/settings/sources.google_calendar.primary.read_calendars",
+        json={"value_json": ["alpha"]},
+    )
+    client.patch("/settings/calendar.auto_import_calendar_items", json={"value_json": True})
+
+    sync_response = client.post("/connectors/instances/google_calendar:primary/sync-now")
+    assert sync_response.status_code == 200
+    assert sync_response.json()["outcome"] == "success"
+
+    work_items = client.get("/work-items").json()
+    imported = [
+        item for item in work_items if item["provenance"].get("source") == "google_calendar_sync"
+    ]
+    assert len(imported) == 1
+    event = imported[0]
+    assert event["kind"] == "event"
+    assert event["locked"] is True
+    assert event["title"] == "Alpha sync review"
+    assert event["payload"]["external_calendar"]["external_event_id"] == "gcal-stub-0"
+    assert event["traceability"]["source_label"] == "Google Calendar / alpha"
+
+    inputs = client.get("/inputs").json()
+    calendar_inputs = [
+        item for item in inputs if item["source"]["connector_id"] == "google_calendar"
+    ]
+    assert len(calendar_inputs) == 1
+    assert calendar_inputs[0]["source"]["provider_event_id"] == "gcal-stub-0"
+
+
+def test_google_calendar_sync_auto_import_off_creates_review_drafts() -> None:
+    reset_db()
+    client = TestClient(app)
+
+    connect_response = client.post("/connectors/google-calendar/connect")
+    assert connect_response.status_code == 200
+    client.patch(
+        "/settings/sources.google_calendar.primary.read_calendars",
+        json={"value_json": ["beta"]},
+    )
+    client.patch("/settings/calendar.auto_import_calendar_items", json={"value_json": False})
+
+    sync_response = client.post("/connectors/instances/google_calendar:primary/sync-now")
+    assert sync_response.status_code == 200
+    assert sync_response.json()["outcome"] == "success"
+
+    work_items = client.get("/work-items").json()
+    imported = [
+        item for item in work_items if item["provenance"].get("source") == "google_calendar_sync"
+    ]
+    assert imported == []
+
+    drafts = client.get("/drafts?status=pending_review").json()
+    google_calendar_drafts = [
+        draft for draft in drafts if draft["traceability"].get("provider_event_id") == "gcal-stub-0"
+    ]
+    assert len(google_calendar_drafts) == 1
+    draft = google_calendar_drafts[0]
+    assert draft["candidate_kind"] == "event"
+    assert draft["title"]["value"] == "Beta sync review"
+    assert draft["traceability"]["source_label"] == "Google Calendar / beta"
+    assert draft["evidence"][0]["deep_link"]
+
+
+def test_google_calendar_sync_dedupes_and_updates_existing_imported_event() -> None:
+    reset_db()
+    client = TestClient(app)
+
+    connect_response = client.post("/connectors/google-calendar/connect")
+    assert connect_response.status_code == 200
+    client.patch(
+        "/settings/sources.google_calendar.primary.read_calendars",
+        json={"value_json": ["alpha"]},
+    )
+
+    first_sync = client.post("/connectors/instances/google_calendar:primary/sync-now")
+    assert first_sync.status_code == 200
+    first_event = next(
+        item
+        for item in client.get("/work-items").json()
+        if item["payload"].get("external_calendar", {}).get("external_event_id") == "gcal-stub-0"
+    )
+
+    client.patch(
+        "/settings/sources.google_calendar.primary.read_calendars",
+        json={"value_json": ["focus"]},
+    )
+    second_sync = client.post("/connectors/instances/google_calendar:primary/sync-now")
+    assert second_sync.status_code == 200
+
+    work_items = [
+        item
+        for item in client.get("/work-items").json()
+        if item["payload"].get("external_calendar", {}).get("external_event_id") == "gcal-stub-0"
+    ]
+    assert len(work_items) == 1
+    updated_event = work_items[0]
+    assert updated_event["id"] == first_event["id"]
+    assert updated_event["title"] == "Focus sync review"
+    assert updated_event["traceability"]["source_label"] == "Google Calendar / focus"
+
+    inputs = [
+        item
+        for item in client.get("/inputs").json()
+        if item["source"]["connector_id"] == "google_calendar"
+        and item["source"]["provider_event_id"] == "gcal-stub-0"
+    ]
+    assert len(inputs) == 1
+    assert inputs[0]["thread"]["thread_title"] == "Focus sync review"
+
+
 def test_settings_manual_and_preference_chat() -> None:
     reset_db()
     client = TestClient(app)
