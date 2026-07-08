@@ -28,9 +28,7 @@
   },
   "bundle": {
     "active": true,
-    "targets": [
-      "app"
-    ],
+    "targets": "all",
     "resources": [
       "../../../docs/help-tooltips.json",
       "../../../docs/manual-book",

@@ -26,6 +26,7 @@ docs/
 - Python 3.13+
 - `uv` 0.11+
 - Rust 1.77.2+ for the desktop shell
+- OS-specific Tauri native prerequisites for macOS, Windows, or Linux packaging
 
 See `docs/setup.md` for platform notes, package-manager ownership, and fresh setup.
 
@@ -47,29 +48,31 @@ See `docs/setup.md` for platform notes, package-manager ownership, and fresh set
 3. Run the core service:
 
    ```bash
-   make dev-core
+   pnpm dev:core
    ```
 
 4. In another terminal, run the web app:
 
    ```bash
-   make dev-web
+   pnpm dev:web
    ```
 
 5. Open `http://127.0.0.1:5173`.
 
 ## Useful commands
 
-- `make test-core`
-- `make test-core-generated`
-- `make typecheck-web`
-- `make test-web`
-- `make test-e2e`
-- `make generate-test-set`
-- `make validate-test-set`
-- `make validate-google-test-set`
-- `make test-google-simulated`
-- `make check-i18n`
+- `pnpm test:core`
+- `pnpm test:core:generated`
+- `pnpm typecheck`
+- `pnpm test:web`
+- `pnpm test:e2e`
+- `pnpm generate:test-set`
+- `pnpm validate:test-set`
+- `pnpm test:google-simulated`
+- `pnpm check:i18n`
+- `pnpm build:desktop:macos`
+- `pnpm build:desktop:windows`
+- `pnpm build:desktop:linux`
 
 ## Generated test set
 
@@ -87,4 +90,4 @@ evaluation loop, and the remaining real-account validation gate.
 
 - Local-first MVP is working end to end.
 - v0.1 now includes live Gmail localhost OAuth, live Google Calendar localhost OAuth, calendar import, explicit calendar publish/unpublish, local backup/export flows, and a packaged Tauri `.app` build.
-- The desktop bundle currently targets the macOS `.app` artifact by default; DMG packaging can be added back after bundle-specific polish.
+- Desktop packaging now has platform configs for macOS (`.app`, `.dmg`), Windows (NSIS, MSI), and Linux (AppImage, `.deb`, `.rpm`). macOS is locally release-verified; Windows/Linux still need native runner or VM verification.

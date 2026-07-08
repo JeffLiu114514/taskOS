@@ -8,4 +8,4 @@
 6. 保持自动导入和发布确认相关设置在保守默认值，再继续后续流程。
 7. 如果只是做本地演练或离线调试，仍可继续用 `Use Local Stub` / `Re-authenticate` 保留本地占位连接路径。
 
-当前仓库同时保留两条路径：真实 Google Calendar OAuth 走 localhost callback，并把 token bundle 放进系统钥匙串；local stub flow 继续保留给可重复测试和离线演练。真实 OAuth sync 会读取选定日历，publish 会写入选定的写入日历。
+当前仓库同时保留两条路径：真实 Google Calendar OAuth 走 localhost callback，并把 token bundle 放进系统凭据库；local stub flow 继续保留给可重复测试和离线演练。真实 OAuth sync 会读取选定日历，publish 会写入选定的写入日历。

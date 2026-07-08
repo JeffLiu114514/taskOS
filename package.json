@@ -5,15 +5,21 @@
   "packageManager": "pnpm@11.10.0",
   "scripts": {
     "dev:web": "pnpm --filter @taskos/web dev",
+    "dev:core": "cd services/core && uv --cache-dir ../../.uv-cache run uvicorn app.main:app --reload --host 127.0.0.1 --port 8000",
     "dev:desktop": "pnpm --filter @taskos/desktop dev",
     "build:web": "pnpm --filter @taskos/web build",
     "build:desktop": "pnpm --filter @taskos/desktop build",
+    "build:desktop:macos": "pnpm --filter @taskos/desktop build:macos",
+    "build:desktop:windows": "pnpm --filter @taskos/desktop build:windows",
+    "build:desktop:linux": "pnpm --filter @taskos/desktop build:linux",
     "typecheck": "pnpm --filter @taskos/web typecheck",
+    "test:core": "cd services/core && uv --cache-dir ../../.uv-cache run pytest",
+    "test:core:generated": "pnpm generate:test-set && cd services/core && uv --cache-dir ../../.uv-cache run pytest tests/test_generated_test_set.py tests/test_google_live_simulated_test_set.py",
     "test:web": "pnpm --filter @taskos/web test",
     "test:e2e": "pnpm --filter @taskos/web test:e2e",
-    "test:google-simulated": "make test-google-simulated",
-    "generate:test-set": "python3 scripts/generate_taskos_test_set.py",
-    "validate:test-set": "make validate-test-set && make validate-google-test-set",
+    "test:google-simulated": "pnpm generate:test-set && cd services/core && uv --cache-dir ../../.uv-cache run pytest tests/test_google_live_simulated_test_set.py",
+    "generate:test-set": "cd services/core && uv --cache-dir ../../.uv-cache run python ../../scripts/generate_taskos_test_set.py",
+    "validate:test-set": "cd services/core && uv --cache-dir ../../.uv-cache run python ../../skills/local-first-endstate-pairs/scripts/validate_case_file.py ../../.local/generated-test-sets/taskos-mvp-minimal.json && uv --cache-dir ../../.uv-cache run python ../../skills/local-first-endstate-pairs/scripts/validate_case_file.py ../../.local/generated-test-sets/taskos-v01-google-live-simulated.json",
     "check:i18n": "node scripts/check-i18n.mjs"
   }
 }

@@ -5,6 +5,9 @@
   "scripts": {
     "dev": "tauri dev",
     "build": "tauri build",
+    "build:macos": "tauri build --bundles app,dmg",
+    "build:windows": "tauri build --bundles nsis,msi",
+    "build:linux": "tauri build --bundles appimage,deb,rpm",
     "tauri": "tauri"
   },
   "devDependencies": {

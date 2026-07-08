@@ -154,7 +154,9 @@ Calendar sources 可以直接同步 event 和 task 进 TaskOS。设置项 `auto_
 
 - 默认不经过中心化运营服务器。
 - OAuth token、API key、connector secret 不得写入 SQLite、日志、前端 localStorage 或 Git。
-- Secrets 存 OS keychain / credential manager，并在 DB 中只保存 secret reference。
+- Secrets 存 OS credential store，并在 DB 中只保存 secret reference：
+  macOS 使用 Keychain，Windows 使用 Credential Manager，Linux 使用 Secret Service
+  backend（例如 GNOME Keyring / KWallet）。测试环境之外不得 fallback 到 memory。
 - External source content 是不可信输入，不能修改 system prompt，不能获得工具权限。
 - 默认本地模型优先；外部模型 API 必须由用户明确开启。
 - Debug bundle 默认 redacted，不包含 raw message text、tokens 或个人敏感信息。
@@ -289,7 +291,7 @@ Calendar sources 可以直接同步 event 和 task 进 TaskOS。设置项 `auto_
 │  Operation logs                                              │
 │  Manual book index                                           │
 │  Model cache references                                      │
-│  Secrets via OS keychain reference only                      │
+│  Secrets via OS credential-store reference only              │
 └──────────────────────────────────────────────────────────────┘
 ```
 
@@ -297,7 +299,7 @@ Calendar sources 可以直接同步 event 和 task 进 TaskOS。设置项 `auto_
 
 | 层 | MVP 技术 | 长期方向 |
 |---|---|---|
-| Desktop shell | Tauri | Tauri continues |
+| Desktop shell | Tauri 2 on macOS / Windows / Linux | Tauri continues |
 | Frontend | React + TypeScript + Vite | Same |
 | UI state | TanStack Query + Zustand | Same |
 | Forms | React Hook Form + Zod | Same |
@@ -306,10 +308,56 @@ Calendar sources 可以直接同步 event 和 task 进 TaskOS。设置项 `auto_
 | Database | SQLite WAL | SQLCipher for encrypted vault |
 | Schema | Pydantic v2 + JSON Schema | Same |
 | API client | OpenAPI generated TS client | Same |
-| Scheduler | Python OR-Tools / heuristic first | OR-Tools / Rust/Go wrapper if needed |
+| Scheduler | deterministic Python heuristic first; OR-Tools only after three-OS install verification | OR-Tools / Rust/Go wrapper if needed |
 | Models | Ollama adapter first | Ollama / vLLM / SGLang / OpenAI-compatible adapters |
-| Secrets | OS keychain | Same |
+| Secrets | OS credential store: macOS Keychain / Windows Credential Manager / Linux Secret Service | Same |
 | Tests | pytest, Vitest, Playwright | Same |
+
+### 3.2.1 三大桌面 OS 兼容性基线
+
+所有 MVP/v0.1 以后进入必需路径的技术栈，必须能在 macOS、Windows、Linux
+三大桌面 OS 上安装、运行、测试和打包。平台专属实现可以不同，但产品能力不能只
+在一个 OS 上成立。
+
+Desktop release baseline：
+
+| OS | Desktop artifact | Secrets backend | 运行时依赖 |
+|---|---|---|---|
+| macOS | `.app`, `.dmg` | Keychain | Xcode Command Line Tools, WebKit via system WebView |
+| Windows | NSIS `.exe`, MSI `.msi` | Credential Manager | Microsoft C++ Build Tools, Edge WebView2 |
+| Linux | AppImage, `.deb`, `.rpm` | Secret Service | WebKitGTK 4.1, OpenSSL, appindicator, librsvg, distro packaging tools |
+
+Release verification rule：
+
+- `pnpm build:desktop:macos` 必须在 macOS runner/机器上通过。
+- `pnpm build:desktop:windows` 必须在 Windows runner/VM 上通过。
+- `pnpm build:desktop:linux` 必须在 Linux runner/VM 上通过。
+- “配置已存在”只能标记为 implementation-ready；只有对应 OS 上完成 build + launch
+  smoke 后，才能标记为 release-verified。
+- 新增 native 依赖（SQLCipher、OR-Tools、通知库、系统托盘、文件监控、模型运行时等）
+  必须同时记录三大 OS 的安装方式、失败模式、CI/VM 验证命令和 fallback。
+
+Cross-OS stack audit checklist：
+
+- Package management：`pnpm` scripts 是跨 OS canonical entrypoint；Makefile/justfile 只能是
+  convenience wrapper，Windows 用户不能被要求安装 POSIX make 才能运行产品。
+- Bundled Core：desktop release 不得复用某个 OS 生成的 `.venv`。Python runtime、
+  virtualenv、native wheels、resource paths 必须在目标 OS/arch 上构建和验证。
+- Local vault：明确 dev/prod path precedence：`TASKOS_DB_PATH` > `TASKOS_VAULT_DIR` >
+  OS app-data directory > repo-local `.local` dev default；Windows 使用 `%APPDATA%`，
+  Linux 遵守 XDG data directory。
+- Localhost：Core port、Web dev port、IPv4/IPv6、firewall prompt、CORS allowlist、port
+  conflict handling 和 app exit/daemon 行为必须在三大 OS 上定义。
+- LAN Hub：v0.2 的 discovery/pairing 必须处理 mDNS/Bonjour 可用性、多网卡选择、
+  OS firewall、TLS/self-signed cert、client credential storage。
+- Notifications：NotificationRule 输出需要映射到 macOS Notification Center、
+  Windows notifications、Linux DBus/libnotify，并定义 DND/quiet-hours fallback。
+- Native dependencies：SQLCipher、OR-Tools、文件监控、系统托盘等只有在 macOS
+  arm64/x64、Windows x64、Linux x64 wheel/build 路径验证后，才能成为 required。
+- Model runtime：Ollama 是默认本地 runtime；vLLM/SGLang 必须作为 platform/accelerator
+  specific adapter 处理，记录 CPU/GPU/Metal/CUDA 支持矩阵和 cache path。
+- Export/import/debug bundle：文件选择器、临时目录、路径 redaction、文件名规则、
+  Windows path separator / long-path 行为必须写入验收。
 
 ### 3.3 本地网络访问
 
@@ -2319,7 +2367,9 @@ OUTPUT JSON SCHEMA
 
 ### 20.3 Secrets
 
-- OAuth refresh token 放 OS keychain。
+- OAuth refresh token 放 OS credential store。
+- macOS backend 为 Keychain；Windows backend 为 Credential Manager；Linux backend
+  为 Secret Service，要求已安装并解锁可用 backend。
 - DB 存 secret reference。
 - Logs 不记录 secret。
 - Debug bundle 默认 redacted。

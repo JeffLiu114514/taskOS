@@ -5,18 +5,24 @@ JavaScript, Python, and the Tauri shell.
 
 ## Supported Platforms
 
-Current verified target:
+TaskOS targets the three major desktop operating systems:
 
-- macOS for the packaged desktop app (`TaskOS.app`)
+- macOS
+- Windows
+- Linux
 
-Expected but not yet release-verified:
+Current release verification status:
 
-- Windows and Linux for the web + FastAPI development stack
-- Windows and Linux Tauri builds after platform-specific packaging checks
+- macOS packaged app is locally verified.
+- Windows and Linux package configs are present and must be verified on native
+  Windows/Linux runners or VMs before a release is marked verified for those OSes.
 
-Important caveat: live OAuth secrets use the macOS Keychain on macOS. On non-macOS
-systems the current secret store falls back to memory storage, so live Google OAuth
-credentials are not durable across process restarts yet.
+Live OAuth secrets are durable on all target OSes:
+
+- macOS: Keychain
+- Windows: Credential Manager through Python `keyring`
+- Linux: Secret Service through Python `keyring`; install and unlock a backend
+  such as GNOME Keyring or KWallet before live OAuth validation.
 
 ## Required Toolchain
 
@@ -26,11 +32,20 @@ credentials are not durable across process restarts yet.
 - uv `0.11+`
 - Rust `1.77.2+` for Tauri (`apps/desktop/src-tauri/Cargo.toml`)
 
+Tauri native prerequisites are OS-specific:
+
+- macOS: Xcode Command Line Tools.
+- Windows: Microsoft C++ Build Tools and Microsoft Edge WebView2 Runtime.
+- Linux: WebKitGTK 4.1, build essentials, OpenSSL, appindicator, librsvg, and
+  distribution packaging tools for the selected bundle type.
+
 Recommended package ownership:
 
 - `pnpm` owns the web, desktop package scripts, and workspace lockfile.
 - `uv` owns the FastAPI service dependencies and virtual environment.
 - `cargo` owns the Tauri Rust shell.
+- Top-level `pnpm` scripts are the canonical cross-OS commands. `make` targets are
+  convenience wrappers for systems where POSIX make is already installed.
 
 ## Fresh Setup
 
@@ -49,8 +64,8 @@ without a `.env` file in normal development.
 ## Run Locally
 
 ```bash
-make dev-core
-make dev-web
+pnpm dev:core
+pnpm dev:web
 ```
 
 Open `http://127.0.0.1:5173`.
@@ -58,27 +73,44 @@ Open `http://127.0.0.1:5173`.
 For the desktop shell:
 
 ```bash
-make dev-desktop
+pnpm dev:desktop
 ```
 
 For a packaged macOS app:
 
 ```bash
-make build-desktop
+pnpm build:desktop:macos
 ```
 
-The bundle includes `services/core/.venv`, so run `uv sync` before packaging.
+For native package verification on each OS:
+
+```bash
+pnpm build:desktop:macos
+pnpm build:desktop:windows
+pnpm build:desktop:linux
+```
+
+Expected desktop artifacts:
+
+- macOS: `.app`, `.dmg`
+- Windows: NSIS `.exe`, MSI `.msi`
+- Linux: AppImage, `.deb`, `.rpm`
+
+Build each native installer on its target OS runner or VM. The bundle includes
+`services/core/.venv`, so run `uv sync` on that same target OS/architecture
+before packaging. Do not copy a virtual environment built on another OS into a
+desktop bundle.
 
 ## Validation Commands
 
 ```bash
-make test-core
-make test-core-generated
-make test-google-simulated
-make typecheck-web
-make test-web
-make test-e2e
-make check-i18n
+pnpm test:core
+pnpm test:core:generated
+pnpm test:google-simulated
+pnpm typecheck
+pnpm test:web
+pnpm test:e2e
+pnpm check:i18n
 ```
 
 ## Local Data
@@ -91,4 +123,10 @@ Production desktop data defaults by OS:
 - Windows: `%APPDATA%/TaskOS/taskos.sqlite`
 - Linux: `~/.local/share/taskos/taskos.sqlite`
 
-Use `TASKOS_DB_PATH` or `TASKOS_VAULT_DIR` for explicit local overrides.
+Precedence is explicit override first, then production app-data defaults, then the
+repo-local dev default:
+
+1. `TASKOS_DB_PATH`
+2. `TASKOS_VAULT_DIR`
+3. packaged app-data directory for the current OS
+4. `.local/taskos.dev.sqlite` in development

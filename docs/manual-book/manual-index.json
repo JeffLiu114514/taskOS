@@ -347,7 +347,7 @@
         "最后再决定是否启用来源和立即同步。"
       ],
       "caveats": [
-        "真实 Gmail OAuth 会把 token bundle 放在系统钥匙串；本地 stub flow 仍保留给可重复测试和离线演练。"
+        "真实 Gmail OAuth 会把 token bundle 放在系统凭据库；本地 stub flow 仍保留给可重复测试和离线演练。"
       ],
       "related_entries": [
         "manual.logs.debug_connector",
@@ -386,7 +386,7 @@
         "保持 auto import 和 publish 相关设置在保守默认值。"
       ],
       "caveats": [
-        "真实 Google Calendar OAuth 会把 token bundle 放在系统钥匙串；本地 stub flow 继续保留给可重复测试和离线演练。"
+        "真实 Google Calendar OAuth 会把 token bundle 放在系统凭据库；本地 stub flow 继续保留给可重复测试和离线演练。"
       ],
       "related_entries": [
         "manual.calendar.publish_to_google_calendar",

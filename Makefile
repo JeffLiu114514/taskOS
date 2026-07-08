@@ -10,6 +10,15 @@ build-web:
 build-desktop:
 	pnpm --filter @taskos/desktop build
 
+build-desktop-macos:
+	pnpm build:desktop:macos
+
+build-desktop-windows:
+	pnpm build:desktop:windows
+
+build-desktop-linux:
+	pnpm build:desktop:linux
+
 typecheck-web:
 	pnpm --filter @taskos/web typecheck
 

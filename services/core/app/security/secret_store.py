@@ -4,6 +4,7 @@ import subprocess
 import sys
 from dataclasses import dataclass
 from threading import Lock
+from typing import Any
 
 from app.core.errors import TaskOSError
 
@@ -129,6 +130,73 @@ class DarwinKeychainSecretStore(SecretStore):
         )
 
 
+class KeyringSecretStore(SecretStore):
+    service_prefix = "TaskOS"
+
+    def __init__(self, keyring_module: Any | None = None, errors_module: Any | None = None) -> None:
+        if keyring_module is None or errors_module is None:
+            import keyring
+            import keyring.errors
+
+            keyring_module = keyring
+            errors_module = keyring.errors
+        self._keyring = keyring_module
+        self._errors = errors_module
+
+    def put(self, namespace: str, key: str, value: str) -> SecretReference:
+        try:
+            self._keyring.set_password(self._service_name(namespace), key, value)
+        except self._error_types() as exc:
+            raise self._taskos_error(exc) from exc
+        return SecretReference(backend="credential_manager", namespace=namespace, key=key)
+
+    def get(self, reference: SecretReference) -> str | None:
+        try:
+            return self._keyring.get_password(
+                self._service_name(reference.namespace),
+                reference.key,
+            )
+        except self._error_types() as exc:
+            raise self._taskos_error(exc) from exc
+
+    def delete(self, reference: SecretReference) -> None:
+        service = self._service_name(reference.namespace)
+        try:
+            if self._keyring.get_password(service, reference.key) is None:
+                return
+            self._keyring.delete_password(service, reference.key)
+        except self._error_types() as exc:
+            raise self._taskos_error(exc) from exc
+
+    def _service_name(self, namespace: str) -> str:
+        return f"{self.service_prefix}.{namespace}"
+
+    def _error_types(self) -> tuple[type[Exception], ...]:
+        candidates = (
+            "KeyringError",
+            "NoKeyringError",
+            "InitError",
+            "PasswordSetError",
+            "PasswordDeleteError",
+        )
+        return tuple(
+            error_type
+            for name in candidates
+            if isinstance(error_type := getattr(self._errors, name, None), type)
+        ) or (Exception,)
+
+    def _taskos_error(self, _: Exception) -> TaskOSError:
+        return TaskOSError(
+            (
+                "OS credential manager operation failed. On Windows, verify Credential "
+                "Manager support. On Linux, verify a Secret Service backend such as "
+                "GNOME Keyring or KWallet is installed and unlocked."
+            ),
+            500,
+            "credential_manager_secret_error",
+        )
+
+
 _SECRET_STORE: SecretStore | None = None
 
 
@@ -140,7 +208,7 @@ def get_secret_store() -> SecretStore:
         elif sys.platform == "darwin":
             _SECRET_STORE = DarwinKeychainSecretStore()
         else:
-            _SECRET_STORE = MemorySecretStore()
+            _SECRET_STORE = KeyringSecretStore()
     return _SECRET_STORE
 
 

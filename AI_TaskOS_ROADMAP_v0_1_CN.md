@@ -53,7 +53,7 @@ related_design_book: AI_TaskOS_IMPLEMENTATION_PLAN_v0_3_CN.md
 | `connector-agent` | Gmail、Google Calendar、Outlook、Slack、source polling、OAuth |
 | `ai-agent` | ModelRouter、prompt/schema、WorkItemDraft extraction、Rule Compiler |
 | `scheduler-agent` | schedule_one_task、schedule options、OR-Tools 或 greedy scheduler |
-| `security-agent` | secrets、keychain、redaction、auth、device pairing、LAN security |
+| `security-agent` | secrets、credential store、redaction、auth、device pairing、LAN security |
 | `qa-agent` | unit/e2e/integration tests、fixtures、release gate、debug bundle |
 | `docs-agent` | user manual book、agent-readable index、settings help tooltips |
 
@@ -72,6 +72,7 @@ Frontend:
 Desktop:
   Tauri 2 preferred
   MVP 可先用 browser + local dev server，v0.1 必须完成 Tauri shell
+  Desktop shell 必须保持 macOS / Windows / Linux 三大 OS 兼容
 
 Core:
   Python FastAPI for MVP/v0.1
@@ -83,7 +84,7 @@ Core:
 
 Scheduler:
   MVP: deterministic greedy scheduler
-  v0.1+: OR-Tools optional or included depending install complexity
+  v0.1+: OR-Tools optional; 只有三大 OS 安装/测试/打包路径验证后才能进入 required path
 
 Model Runtime:
   MVP: mock model + optional Ollama adapter
@@ -99,7 +100,32 @@ Testing:
 
 Packaging:
   pnpm workspace
-  Makefile or justfile for common commands
+  pnpm scripts are canonical across macOS / Windows / Linux
+  Makefile/justfile only as convenience wrappers; Windows setup must not depend on POSIX make
+  uv owns Python dependency resolution and lockfile
+  Tauri package configs must cover macOS / Windows / Linux bundle targets
+```
+
+### 0.4.1 三大 OS 兼容性要求
+
+任何进入 required path 的 stack 都必须满足：
+
+```text
+[ ] macOS / Windows / Linux installation documented
+[ ] macOS / Windows / Linux validation command documented
+[ ] native wheels/build artifacts produced on the target OS/arch, not copied from another OS
+[ ] secrets use OS credential store, never memory outside tests
+[ ] path handling covers spaces, separators, app-data dirs, temp dirs, and long Windows paths
+[ ] localhost/LAN behavior covers port conflict, firewall prompt, IPv4/IPv6, and CORS/TLS policy
+[ ] UI automation / notifications / tray / file watcher features declare per-OS permission and fallback behavior
+```
+
+High-risk stacks that must get an explicit compatibility matrix before becoming required:
+
+```text
+Tauri packaging, bundled Python core/.venv, SQLCipher, OR-Tools, Ollama/vLLM/SGLang,
+desktop notifications, LAN discovery/pairing, export/import file pickers,
+debug bundle redaction, platform-specific connectors or automation.
 ```
 
 ### 0.5 Monorepo 目标结构
@@ -361,6 +387,7 @@ MVP 完成时，应该能交付：
 [ ] zh-CN 和 en-US 两套基础文案存在
 [ ] manual book index 可被程序读取
 [ ] README 更新
+[ ] 新增或变更的 native/package/runtime 依赖有 macOS、Windows、Linux 三大 OS 的安装与验证说明
 ```
 
 ### 2.2 任何版本都不得破坏的不变量
@@ -1551,6 +1578,7 @@ Implementation steps:
 4. Web UI 通过 localhost 调用 Core。
 5. 实现 app menu：Open Logs、Open Settings、Quit。
 6. 实现 dev/prod config 区分。
+7. 明确 port conflict、IPv4/IPv6、OS firewall prompt、CORS allowlist。
 
 Acceptance criteria:
 
@@ -1558,7 +1586,10 @@ Acceptance criteria:
 [ ] 双击桌面 App 可打开 UI
 [ ] Core 随 App 启动
 [ ] App 关闭时 Core 优雅停止或继续作为 hub daemon 的行为明确
-[ ] 打包产物可在目标平台运行
+[ ] macOS `.app` / `.dmg` 可在 macOS runner/机器上 build + launch smoke
+[ ] Windows NSIS / MSI 可在 Windows runner/VM 上 build + launch smoke
+[ ] Linux AppImage / `.deb` / `.rpm` 可在 Linux runner/VM 上 build + launch smoke
+[ ] localhost port conflict 时 UI 给出可恢复错误或自动选择安全 fallback
 ```
 
 ---
@@ -1576,6 +1607,8 @@ Implementation steps:
    - Linux: `~/.local/share/taskos/`
 3. Settings 中显示 vault path。
 4. 支持 dev override。
+5. 明确 path precedence：`TASKOS_DB_PATH` > `TASKOS_VAULT_DIR` > OS app-data directory > repo-local dev default。
+6. Windows path 支持 spaces、separator、long path；Linux 遵守 XDG data directory。
 
 Acceptance criteria:
 
@@ -1583,6 +1616,7 @@ Acceptance criteria:
 [ ] production app 使用系统 app data directory
 [ ] 用户可在 settings 中看到 vault path
 [ ] dev/test 不污染 production vault
+[ ] override precedence 有 unit/integration coverage
 ```
 
 ---
@@ -1649,7 +1683,10 @@ Implementation steps:
 1. 实现 Gmail connector manifest。
 2. 支持用户提供 OAuth client config 或 dev config。
 3. 本地 OAuth callback 使用 localhost。
-4. Access/refresh token 存 OS keychain，DB 只保存 secret reference。
+4. Access/refresh token 存 OS credential store，DB 只保存 secret reference。
+   - macOS: Keychain
+   - Windows: Credential Manager
+   - Linux: Secret Service backend，例如 GNOME Keyring / KWallet
 5. Scopes 最小化，优先只读邮件。
 6. UI 中显示 connected account。
 
@@ -1724,7 +1761,7 @@ Owner: `connector-agent`
 Implementation steps:
 
 1. 实现 Google Calendar connector manifest。
-2. OAuth token 存 keychain。
+2. OAuth token 存 OS credential store。
 3. 支持选择 read calendars。
 4. 支持选择 default write calendar。
 5. UI 显示 connected account 与 calendars。
@@ -1829,6 +1866,7 @@ Implementation steps:
 3. 支持 health check。
 4. 支持 structured JSON extraction fallback validation。
 5. 如果模型输出 invalid JSON，调用 repair 或返回 draft generation error。
+6. 记录 macOS Metal、Windows/Linux CPU/GPU fallback 与 cache path 行为。
 
 Acceptance criteria:
 
@@ -1836,6 +1874,7 @@ Acceptance criteria:
 [ ] Ollama running 时可真实生成 draft
 [ ] Ollama unavailable 时 UI 显示清晰错误
 [ ] invalid output 不创建坏数据
+[ ] 无本地 runtime 时系统保守 fallback 到 mock/disabled path
 ```
 
 ---
@@ -1917,6 +1956,7 @@ Acceptance criteria:
 ```text
 [ ] 用户能定位 Gmail token expired 等错误
 [ ] export bundle 不包含 secret/raw token
+[ ] export file picker、temp path、filename、Windows path separator/long-path 行为明确
 ```
 
 ---
@@ -1955,7 +1995,8 @@ Acceptance criteria:
 ## 4.5 v0.1 Release Gate
 
 ```text
-[ ] Tauri app package runs locally
+[ ] Tauri app package runs locally on macOS, Windows, and Linux verification environments
+[ ] macOS / Windows / Linux OAuth credential backend survives process restart
 [ ] Gmail polling source works against real account in dev mode
 [ ] Google Calendar import works
 [ ] Calendar auto import on/off behavior works
@@ -2020,6 +2061,9 @@ Implementation steps:
 2. Hub mode 启动时监听 LAN address，默认仍只允许 paired devices。
 3. 显示 Hub name、LAN URL、QR pairing。
 4. 非 Hub client 不运行 connector polling，除非 connector 明确 local-device-only。
+5. 明确 mDNS/Bonjour 不可用时的 manual URL fallback。
+6. 多网卡环境中显示可选 LAN addresses，并标记 private/public risk。
+7. 记录 macOS / Windows / Linux firewall prompt 和端口开放说明。
 
 Acceptance criteria:
 
@@ -2027,6 +2071,8 @@ Acceptance criteria:
 [ ] 用户可切换 this device only / hub mode
 [ ] hub 显示 LAN URL
 [ ] client 可连接 hub login screen
+[ ] mDNS 不可用时仍可用 manual URL + pairing code
+[ ] firewall blocked 时 UI 显示可恢复诊断
 ```
 
 ---
@@ -2044,6 +2090,7 @@ Implementation steps:
 5. Device permissions：Viewer、Reviewer、Editor、Admin。
 6. Token 过期时间默认 10 分钟。
 7. 可 revoke device。
+8. Client device credential 存本机 OS credential store。
 
 Acceptance criteria:
 
@@ -2052,6 +2099,7 @@ Acceptance criteria:
 [ ] pairing token 过期不可用
 [ ] revoke 后设备不能继续访问
 [ ] 手机默认 Reviewer + Editor，非 Admin
+[ ] macOS / Windows / Linux client credential restart 后仍可用
 ```
 
 ---
@@ -2114,7 +2162,7 @@ Implementation steps:
 
 1. 实现 Outlook connector manifest。
 2. OAuth local flow。
-3. Token 存 keychain。
+3. Token 存 OS credential store。
 4. Polling selected folders。
 5. Normalize message to CanonicalInput。
 6. Deep link when available。
@@ -2240,6 +2288,8 @@ Implementation steps:
 2. 默认规则：badge + toast，不强弹窗。
 3. 支持 per-source override。
 4. 支持 per-priority/deadline override。
+5. 映射 macOS Notification Center、Windows notifications、Linux DBus/libnotify。
+6. 定义权限拒绝、DND/quiet hours、无桌面通知环境下的 badge/toast fallback。
 
 Acceptance criteria:
 
@@ -2247,6 +2297,7 @@ Acceptance criteria:
 [ ] 用户可配置 Gmail P1 且 deadline < 24h 时 desktop notification
 [ ] 用户可配置 Slack 普通任务只 badge
 [ ] quiet hours 生效
+[ ] desktop notification unavailable 时 fallback 不丢提醒状态
 ```
 
 ---
@@ -2261,6 +2312,7 @@ Implementation steps:
 2. 提供 rule builder：source、priority、deadline、action。
 3. 每项有 tooltip。
 4. 可测试规则：`Send test notification`。
+5. 测试通知在 macOS / Windows / Linux 分别走对应权限和 fallback。
 
 Acceptance criteria:
 
@@ -2268,6 +2320,7 @@ Acceptance criteria:
 [ ] 用户无需写 JSON 即可建 notification rule
 [ ] rule 可启用/禁用
 [ ] matching result 可预览
+[ ] permission denied / unsupported backend 有清晰错误
 ```
 
 ---
@@ -2332,6 +2385,8 @@ Acceptance criteria:
 [ ] NotificationRule 可按 source/priority/deadline 配置
 [ ] Scheduler 读取 active rules
 [ ] reoptimize 返回 diff 而不是直接应用
+[ ] Desktop package smoke passes on macOS / Windows / Linux for any changed native dependency
+[ ] LAN Hub host/client flows verified on at least two OS combinations, including one Windows or Linux client
 ```
 
 ---
@@ -2351,7 +2406,7 @@ v1.0 是可推荐给高级个人用户长期使用的稳定版本。它需要补
 - Gmail/Outlook/Slack/Google Calendar stable。
 - Calendar sync conflict handling。
 - SQLCipher or equivalent vault encryption。
-- OS keychain integration stable。
+- OS credential-store integration stable across macOS / Windows / Linux。
 - Backup/restore。
 - Export/import。
 - Rich manual book。
@@ -2383,7 +2438,7 @@ Implementation steps:
 
 1. Evaluate SQLCipher library compatibility with Python stack。
 2. Add vault encryption setting for new vaults。
-3. Store encryption key in OS keychain。
+3. Store encryption key in OS credential store。
 4. Implement unlock flow。
 5. Implement migration path from unencrypted dev DB to encrypted user vault。
 6. Backup remains encrypted。
@@ -2406,7 +2461,7 @@ Owner: `security-agent`
 Implementation steps:
 
 1. Audit all connectors。
-2. Ensure tokens/API keys stored only in keychain。
+2. Ensure tokens/API keys stored only in OS credential store。
 3. Add test that logs never include known secret fixture。
 4. Add redaction to debug bundle。
 
@@ -2648,7 +2703,7 @@ Acceptance criteria:
 
 ```text
 [ ] Encrypted vault available and default for user data
-[ ] Secrets only in OS keychain
+[ ] Secrets only in OS credential store
 [ ] Personal Hub LAN stable
 [ ] Optional remote access docs/UI hooks available
 [ ] Gmail/Outlook/Slack/Google Calendar stable enough for daily use
@@ -3096,4 +3151,3 @@ Decision owner:
 Impact:
 - MVP / v0.1 / v0.2 / v1.0 / future
 ```
-

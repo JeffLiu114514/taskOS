@@ -8,4 +8,4 @@
 6. 需要更完整上下文时，打开 `Fetch thread context`。
 7. 配置完成后，再决定是否启用来源和立即同步；live OAuth sync 会读取真实邮箱，local stub sync 会用 placeholder Gmail thread 演练 CanonicalInput 和 Inbox 审阅流程。
 
-当前仓库同时保留了两条路径：真实 Gmail OAuth 走 localhost callback，token bundle 放在系统钥匙串；本地 stub flow 继续保留给可重复测试和离线演练。
+当前仓库同时保留了两条路径：真实 Gmail OAuth 走 localhost callback，token bundle 放在系统凭据库；本地 stub flow 继续保留给可重复测试和离线演练。

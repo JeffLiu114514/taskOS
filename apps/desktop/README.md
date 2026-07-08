@@ -9,4 +9,20 @@ Current shape:
 - Opens native menu actions for Settings, Logs, and Quit
 
 The packaged shell bundles the web dist plus the local Python core resources.
-The default bundle target is the macOS `.app` artifact so local packaging stays deterministic while DMG-specific polish remains out of the critical path.
+
+Platform bundle configs live next to `tauri.conf.json`:
+
+- macOS: `tauri.macos.conf.json` builds `.app` and `.dmg`
+- Windows: `tauri.windows.conf.json` builds NSIS and MSI installers
+- Linux: `tauri.linux.conf.json` builds AppImage, `.deb`, and `.rpm`
+
+Run the platform command on the matching OS runner or VM:
+
+```bash
+pnpm build:desktop:macos
+pnpm build:desktop:windows
+pnpm build:desktop:linux
+```
+
+Run `uv sync` inside `services/core` on the same OS/architecture before building.
+The bundled `.venv` is not portable across macOS, Windows, and Linux.
