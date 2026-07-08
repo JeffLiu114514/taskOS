@@ -25,6 +25,9 @@ docs/
 - `pnpm` 11+
 - Python 3.13+
 - `uv` 0.11+
+- Rust 1.77.2+ for the desktop shell
+
+See `docs/setup.md` for platform notes, package-manager ownership, and fresh setup.
 
 ## Quick start
 
@@ -64,15 +67,21 @@ docs/
 - `make test-e2e`
 - `make generate-test-set`
 - `make validate-test-set`
+- `make validate-google-test-set`
+- `make test-google-simulated`
 - `make check-i18n`
 
 ## Generated test set
 
 - Generator: `scripts/generate_taskos_test_set.py`
 - Ignored output: `.local/generated-test-sets/taskos-mvp-minimal.json`
-- Live Google Calendar slice matrix: `.local/generated-test-sets/taskos-v01-google-calendar-live-minimal.json`
+- Live Google simulated slice matrix: `.local/generated-test-sets/taskos-v01-google-live-simulated.json`
 - Backend replay: `services/core/tests/test_generated_test_set.py`
+- Google replay: `services/core/tests/test_google_live_simulated_test_set.py`
 - Skill: `skills/local-first-endstate-pairs/`
+
+See `docs/google-live-validation.md` for the v0.1 Google simulation scale,
+evaluation loop, and the remaining real-account validation gate.
 
 ## Current status
 

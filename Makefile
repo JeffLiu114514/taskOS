@@ -24,7 +24,11 @@ test-core:
 
 test-core-generated:
 	python3 scripts/generate_taskos_test_set.py
-	cd services/core && UV_CACHE_DIR=../../.uv-cache uv run pytest tests/test_generated_test_set.py
+	cd services/core && UV_CACHE_DIR=../../.uv-cache uv run pytest tests/test_generated_test_set.py tests/test_google_live_simulated_test_set.py
+
+test-google-simulated:
+	python3 scripts/generate_taskos_test_set.py
+	cd services/core && UV_CACHE_DIR=../../.uv-cache uv run pytest tests/test_google_live_simulated_test_set.py
 
 format-core:
 	cd services/core && UV_CACHE_DIR=../../.uv-cache uv run ruff format .
@@ -40,6 +44,9 @@ generate-test-set:
 
 validate-test-set:
 	python3 skills/local-first-endstate-pairs/scripts/validate_case_file.py .local/generated-test-sets/taskos-mvp-minimal.json
+
+validate-google-test-set:
+	python3 skills/local-first-endstate-pairs/scripts/validate_case_file.py .local/generated-test-sets/taskos-v01-google-live-simulated.json
 
 test-e2e:
 	pnpm --filter @taskos/web test:e2e

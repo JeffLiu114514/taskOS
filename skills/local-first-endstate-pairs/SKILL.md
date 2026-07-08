@@ -64,7 +64,15 @@ On this repo, prefer:
 
 - `scripts/generate_taskos_test_set.py` to emit the current ignored suite.
 - `services/core/tests/test_generated_test_set.py` to replay it against the local FastAPI app.
+- `services/core/tests/test_google_live_simulated_test_set.py` for the v0.1 Gmail and Google Calendar live-format simulation suite.
 - `apps/web/tests/smoke.spec.ts` for thin UI confirmation.
+
+For external provider simulations, keep the generated cases minimal and shaped like
+real provider payloads. Store only synthetic data. On TaskOS v0.1, the generated
+Google suite should stay at six end-state cases: one Gmail lifecycle case plus five
+Google Calendar cases for OAuth defaults, auto-import on, auto-import off,
+publish/unpublish, and disconnect cleanup. Use focused API tests for pagination,
+idempotency, label matrices, and provider error variants.
 
 ## Validate The Case File
 
@@ -72,6 +80,7 @@ Run:
 
 ```bash
 python skills/local-first-endstate-pairs/scripts/validate_case_file.py .local/generated-test-sets/taskos-mvp-minimal.json
+python skills/local-first-endstate-pairs/scripts/validate_case_file.py .local/generated-test-sets/taskos-v01-google-live-simulated.json
 ```
 
 Then replay the suite against the product.

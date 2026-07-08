@@ -11,6 +11,9 @@
     "typecheck": "pnpm --filter @taskos/web typecheck",
     "test:web": "pnpm --filter @taskos/web test",
     "test:e2e": "pnpm --filter @taskos/web test:e2e",
+    "test:google-simulated": "make test-google-simulated",
+    "generate:test-set": "python3 scripts/generate_taskos_test_set.py",
+    "validate:test-set": "make validate-test-set && make validate-google-test-set",
     "check:i18n": "node scripts/check-i18n.mjs"
   }
 }
